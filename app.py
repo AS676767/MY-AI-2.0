@@ -3,8 +3,7 @@ import streamlit as st
 import os
 from groq import Groq
 from tavily import TavilyClient
-from approved_sources import APPROVED_SOURCES
-from urllib.parse import urlparse
+from chat_logic import build_system_message, search_approved_websites
 
 # ---------------- PAGE SETTINGS ----------------
 
@@ -45,56 +44,31 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ---------------- GROQ CONNECTION ----------------
+# ---------------- API CONNECTIONS ----------------
 
-api_key = os.environ.get("GROQ_API_KEY")
 
-try:
-    api_key = st.secrets.get("GROQ_API_KEY", api_key)
-except Exception:
-    pass
+def get_secret(name):
+    """Read a key from Streamlit secrets, falling back to environment variables."""
+    value = os.environ.get(name)
+    try:
+        value = st.secrets.get(name, value)
+    except Exception:
+        pass
+    return value
+
+
+api_key = get_secret("GROQ_API_KEY")
 
 if not api_key:
     st.error("Please configure your Groq API key.")
     st.stop()
 
 client = Groq(api_key=api_key)
-tavily_api_key = st.secrets.get("TAVILY_API_KEY", os.environ.get("TAVILY_API_KEY"))
 
-if not tavily_api_key:
-    st.error("Please configure your Tavily API key.")
-    st.stop()
-
-tavily = TavilyClient(api_key=tavily_api_key)
-def search_approved_websites(question):
-    approved_domains = list({
-        urlparse(source).netloc.replace("www.", "")
-        for source in APPROVED_SOURCES
-    })
-
-    results = tavily.search(
-        query=question,
-        search_depth="basic",
-        max_results=5,
-        include_domains=approved_domains
-    )
-
-    approved_results = []
-
-    for result in results.get("results", []):
-        url = result.get("url", "")
-        domain = urlparse(url).netloc.replace("www.", "")
-
-        if any(
-            domain == approved or domain.endswith("." + approved)
-            for approved in approved_domains
-        ):
-            approved_results.append({
-                "url": url,
-                "content": result.get("content", "")
-            })
-
-    return approved_results
+# Tavily is optional: without it, MY AI answers simple questions
+# from general knowledge instead of stopping.
+tavily_api_key = get_secret("TAVILY_API_KEY")
+tavily = TavilyClient(api_key=tavily_api_key) if tavily_api_key else None
 
 # ---------------- CHAT HISTORY ----------------
 
@@ -137,6 +111,9 @@ with st.sidebar:
         st.rerun()
 
   
+    if tavily is None:
+        st.caption("Approved-source search is off (no Tavily key).")
+
     st.caption("Powered by Groq AI")
 
 # ---------------- MAIN SCREEN ----------------
@@ -180,31 +157,10 @@ if prompt:
 
 
             try:
-                retrieved_matches = search_approved_websites(prompt)
-
-                if retrieved_matches:
-                    source_context = "\n\n".join(
-                        [
-                            f"Source URL: {item['url']}\nInformation: {item['content']}"
-                            for item in retrieved_matches
-                        ]
-                    )
-                else:
-                    source_context = "No information was found in the approved website database."
-
-                system_message = {
-                    "role": "system",
-                    "content": (
-                        "You are a student-friendly educational assistant. "
-                        "Use only the approved-source information provided below. "
-                        "Do not invent facts or pretend you found information that is not there. "
-                        "If the sources do not answer the question, clearly say that "
-                        "you could not find enough information in the approved sources. "
-                        "Use simple, age-appropriate language. "
-                        "Include the source URLs when using information.\n\n"
-                        f"APPROVED SOURCE INFORMATION:\n{source_context}"
-                    )
-                }
+                # Never raises: a Tavily error or empty result just means
+                # no approved sources, so the model uses general knowledge.
+                retrieved_matches = search_approved_websites(tavily, prompt)
+                system_message = build_system_message(retrieved_matches)
 
                 api_messages = [system_message] + st.session_state.messages
 
