@@ -107,3 +107,24 @@ def test_prompt_without_sources_allows_general_knowledge_with_note():
     assert "Never invent sources" in content
     assert "trusted adult" in content
     assert "age-appropriate" in content
+
+
+def test_prompt_asks_for_clear_helpful_answer_style():
+    content = build_system_message([])["content"]
+    assert "direct answer" in content
+    assert "step by step" in content
+    assert "simple example" in content
+    assert "headings or bullet points" in content
+    assert "ONE short clarifying question" in content
+    assert "Match the student's level" in content
+
+
+def test_answer_style_comes_before_source_information():
+    content = build_system_message(
+        [{"url": "https://www.nasa.gov/moon", "content": "The Moon orbits Earth."}]
+    )["content"]
+    assert content.index("How to write your answers") < content.index(
+        "APPROVED SOURCE INFORMATION"
+    )
+    # Source text is still last, so it can't be mistaken for style rules.
+    assert content.rstrip().endswith("The Moon orbits Earth.")

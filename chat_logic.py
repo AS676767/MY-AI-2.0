@@ -92,6 +92,28 @@ def build_source_context(matches):
     )
 
 
+ANSWER_STYLE_RULES = (
+    "How to write your answers:\n"
+    "- Lead with the direct answer in the first sentence or two, so the "
+    "student gets what they asked for right away.\n"
+    "- Then explain step by step, in plain words. Add one short, simple "
+    "example when it makes the idea easier to understand (for math and "
+    "science problems, show the steps).\n"
+    "- For longer answers, use short headings or bullet points so it is easy "
+    "to scan. For short answers, a few plain sentences are best; don't add "
+    "headings or padding.\n"
+    "- If the question is vague or could mean different things, ask ONE short "
+    "clarifying question instead of guessing, and offer your best guess too "
+    "if you can.\n"
+    "- Match the student's level: if they write simply or say they are young "
+    "or new to a topic, use easier words and shorter sentences; if they use "
+    "technical words or ask for more depth, go deeper. Explain any hard word "
+    "you need to use.\n"
+    "- Be warm and encouraging, never talk down to the student, and end "
+    "longer explanations by inviting follow-up questions."
+)
+
+
 def build_system_message(matches):
     """System message telling the model how to answer.
 
@@ -100,9 +122,10 @@ def build_system_message(matches):
     general knowledge, with a short note saying so.
     """
     content = (
-        "You are MY AI, a friendly helper for students. "
-        "Always use simple, clear, age-appropriate language.\n\n"
-        "How to answer:\n"
+        "You are MY AI, a friendly, patient helper for students. "
+        "Always use clear, age-appropriate language.\n\n"
+        f"{ANSWER_STYLE_RULES}\n\n"
+        "Where your information comes from:\n"
         "1. If the APPROVED SOURCE INFORMATION below answers the question, "
         "answer from it and list the source URLs you used at the end under "
         "'Sources:'. Only cite URLs that appear in the information below.\n"
