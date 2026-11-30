@@ -4,6 +4,7 @@ import os
 from groq import Groq
 from tavily import TavilyClient
 from chat_logic import build_system_message, search_approved_websites
+from theme import build_css
 
 # ---------------- PAGE SETTINGS ----------------
 
@@ -16,33 +17,11 @@ st.set_page_config(
 # ---------------- CUSTOM DESIGN ----------------
 
 
-st.markdown("""
-<style>
-    .stApp {
-        background-color: #ffffff;
-        color: #202938;
-    }
-
-    [data-testid="stSidebar"] {
-        background-color: #f8f9fb;
-        border-right: 1px solid #eeeeee;
-    }
-
-    [data-testid="stChatMessage"] {
-        background-color: transparent;
-        border: none;
-        padding: 12px 18px;
-    }
-
-    .stChatInput textarea {
-        border-radius: 14px;
-    }
-
-    h1, h2, h3 {
-        color: #202938;
-    }
-</style>
-""", unsafe_allow_html=True)
+# The light/dark choice lives in st.session_state["dark_mode"] (set by the
+# toggle in the sidebar) and is remembered for the whole session. On the very
+# first run the toggle doesn't exist yet, so the default is light.
+dark_mode = bool(st.session_state.get("dark_mode", False))
+st.markdown(build_css("dark" if dark_mode else "light"), unsafe_allow_html=True)
 
 # ---------------- API CONNECTIONS ----------------
 
@@ -109,6 +88,8 @@ with st.sidebar:
     if st.button("Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
+
+    st.toggle("🌙 Dark mode", key="dark_mode")
 
   
     if tavily is None:
