@@ -10,6 +10,20 @@ from approved_sources import APPROVED_SOURCES
 
 logger = logging.getLogger(__name__)
 
+# ---- Settings in one place (easy to change) ----
+CHAT_MODEL = "openai/gpt-oss-120b"
+# This is a "reasoning" model: its thinking counts toward the limit, so the
+# limit is generous to leave room for a full answer after the thinking.
+MAX_ANSWER_TOKENS = 4000
+
+SEARCH_MAX_RESULTS = 6          # pages asked from Tavily
+SEARCH_CHUNKS_PER_SOURCE = 3    # best passages Tavily returns per page
+PAGE_EXCERPT_CHARS = 2500       # longest piece of full page text kept per source
+TOTAL_SOURCE_CHARS = 14000      # most source text ever sent to the model
+
+HISTORY_MAX_MESSAGES = 10       # most recent chat messages sent to the model
+HISTORY_MAX_CHARS = 8000        # and never more than this much text in total
+
 GENERAL_KNOWLEDGE_NOTE = (
     "ℹ️ *Note: I couldn't find this in my approved sources, "
     "so this answer comes from general knowledge.*"
@@ -45,8 +59,32 @@ def is_approved_url(url, approved_domains):
     )
 
 
-def search_approved_websites(tavily_client, question, max_results=5):
-    """Search approved websites with Tavily.
+def _clip(text, limit):
+    """Cut text to at most `limit` characters, ending on a word boundary."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip()
+    return cut + " …"
+
+
+def _source_text(result):
+    """The text to send for one search result.
+
+    `content` holds the passages Tavily found most relevant to the question.
+    When Tavily also returns the page's full text, a limited excerpt of it is
+    added so the model sees more of the page.
+    """
+    content = (result.get("content") or "").strip()
+    raw = result.get("raw_content")
+    raw = raw.strip() if isinstance(raw, str) else ""
+    if raw and content:
+        return f"{content}\n\nMore from the page: {_clip(raw, PAGE_EXCERPT_CHARS)}"
+    return content or _clip(raw, PAGE_EXCERPT_CHARS)
+
+
+def search_approved_websites(tavily_client, question, max_results=SEARCH_MAX_RESULTS):
+    """Search approved websites with Tavily (in-depth search).
 
     Never raises: if Tavily is missing, fails, or returns something odd,
     an empty list is returned so the app can fall back to general knowledge.
@@ -59,8 +97,10 @@ def search_approved_websites(tavily_client, question, max_results=5):
     try:
         results = tavily_client.search(
             query=question,
-            search_depth="basic",
+            search_depth="advanced",
             max_results=max_results,
+            chunks_per_source=SEARCH_CHUNKS_PER_SOURCE,
+            include_raw_content=True,
             include_domains=approved_domains,
         )
     except Exception as error:
@@ -71,15 +111,72 @@ def search_approved_websites(tavily_client, question, max_results=5):
         return []
 
     approved_results = []
+    budget = TOTAL_SOURCE_CHARS
     for result in results.get("results") or []:
-        if not isinstance(result, dict):
+        if not isinstance(result, dict) or budget <= 0:
             continue
         url = result.get("url", "")
-        content = (result.get("content") or "").strip()
-        if content and is_approved_url(url, approved_domains):
-            approved_results.append({"url": url, "content": content})
+        if not is_approved_url(url, approved_domains):
+            continue
+        text = _clip(_source_text(result), budget)
+        if text:
+            approved_results.append({"url": url, "content": text})
+            budget -= len(text)
 
     return approved_results
+
+
+def trim_history(messages, max_messages=HISTORY_MAX_MESSAGES,
+                 max_chars=HISTORY_MAX_CHARS):
+    """The most recent part of the conversation, small enough to send.
+
+    Keeps at most `max_messages` messages and about `max_chars` characters,
+    dropping the oldest first. The newest message is always kept (cut down if
+    it is huge), and the result starts with a student message.
+    """
+    cleaned = [
+        {"role": m["role"], "content": str(m.get("content", ""))}
+        for m in messages
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+        and str(m.get("content", "")).strip()
+    ]
+    recent = cleaned[-max_messages:]
+
+    kept = []
+    used = 0
+    for message in reversed(recent):
+        size = len(message["content"])
+        if kept and used + size > max_chars:
+            break
+        if size > max_chars:
+            message = {"role": message["role"],
+                       "content": message["content"][-max_chars:]}
+            size = max_chars
+        kept.append(message)
+        used += size
+    kept.reverse()
+
+    while kept and kept[0]["role"] != "user":
+        kept.pop(0)
+    return kept
+
+
+def stream_answer(client, api_messages, model=CHAT_MODEL,
+                  max_tokens=MAX_ANSWER_TOKENS):
+    """Ask Groq for an answer and yield it piece by piece as it is written."""
+    stream = client.chat.completions.create(
+        model=model,
+        messages=api_messages,
+        max_tokens=max_tokens,
+        stream=True,
+    )
+    for chunk in stream:
+        choices = getattr(chunk, "choices", None)
+        if not choices:
+            continue
+        piece = getattr(choices[0].delta, "content", None)
+        if piece:
+            yield piece
 
 
 def build_source_context(matches):
