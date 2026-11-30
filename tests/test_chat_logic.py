@@ -10,6 +10,8 @@ from chat_logic import (
     get_approved_domains,
     is_approved_url,
     search_approved_websites,
+    stream_answer,
+    trim_history,
 )
 
 DOMAINS = ["nasa.gov", "britannica.com", "canada.ca"]
@@ -128,3 +130,132 @@ def test_answer_style_comes_before_source_information():
     )
     # Source text is still last, so it can't be mistaken for style rules.
     assert content.rstrip().endswith("The Moon orbits Earth.")
+
+
+# ---------- Deeper search (P3) ----------
+
+def test_search_uses_advanced_depth_and_more_results():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": []}
+    search_approved_websites(tavily, "volcanoes")
+
+    kwargs = tavily.search.call_args.kwargs
+    assert kwargs["search_depth"] == "advanced"
+    assert kwargs["max_results"] > 5
+    assert kwargs["include_raw_content"] is True
+    assert kwargs["include_domains"]
+
+
+def test_search_adds_a_limited_page_excerpt():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [{
+        "url": "https://www.nasa.gov/moon",
+        "content": "The Moon orbits Earth.",
+        "raw_content": "Full page text. " * 2000,
+    }]}
+    matches = search_approved_websites(tavily, "moon")
+
+    text = matches[0]["content"]
+    assert text.startswith("The Moon orbits Earth.")
+    assert "More from the page: Full page text." in text
+    assert len(text) < 3500
+
+
+def test_search_keeps_total_source_text_under_the_limit():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [
+        {"url": f"https://www.nasa.gov/page{i}", "content": "x " * 3000,
+         "raw_content": "y " * 3000}
+        for i in range(6)
+    ]}
+    matches = search_approved_websites(tavily, "space")
+
+    assert sum(len(m["content"]) for m in matches) <= 14000 + 10
+    assert matches  # still returns the first pages
+
+
+def test_search_uses_page_text_when_there_is_no_snippet():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [{
+        "url": "https://www.nasa.gov/moon", "content": "",
+        "raw_content": "The Moon is Earth's only natural satellite.",
+    }]}
+    matches = search_approved_websites(tavily, "moon")
+    assert matches == [{"url": "https://www.nasa.gov/moon",
+                        "content": "The Moon is Earth's only natural satellite."}]
+
+
+# ---------- Recent history (P3) ----------
+
+def chat(n):
+    return [{"role": "user" if i % 2 == 0 else "assistant",
+             "content": f"message {i}"} for i in range(n)]
+
+
+def test_trim_history_keeps_only_the_latest_messages():
+    trimmed = trim_history(chat(30), max_messages=6)
+    assert [m["content"] for m in trimmed] == [f"message {i}" for i in range(24, 30)]
+
+
+def test_trim_history_starts_with_a_student_message():
+    # 5 messages: user, assistant, user, assistant, user. Keeping the last 4
+    # would start with an assistant message, which is dropped.
+    trimmed = trim_history(chat(5), max_messages=4)
+    assert trimmed[0]["role"] == "user"
+    assert trimmed[-1]["content"] == "message 4"
+
+
+def test_trim_history_respects_the_character_limit():
+    messages = [
+        {"role": "user", "content": "a" * 500},
+        {"role": "assistant", "content": "b" * 500},
+        {"role": "user", "content": "c" * 500},
+    ]
+    trimmed = trim_history(messages, max_messages=10, max_chars=1100)
+    assert sum(len(m["content"]) for m in trimmed) <= 1100
+    assert trimmed[-1]["content"] == "c" * 500
+
+
+def test_trim_history_cuts_a_huge_newest_message():
+    trimmed = trim_history([{"role": "user", "content": "z" * 50000}],
+                           max_chars=1000)
+    assert len(trimmed) == 1
+    assert len(trimmed[0]["content"]) == 1000
+
+
+def test_trim_history_ignores_blank_and_odd_messages():
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "   "},
+        {"role": "system", "content": "ignore me"},
+        "not a message",
+    ]
+    assert trim_history(messages) == [{"role": "user", "content": "hi"}]
+
+
+def test_trim_history_of_nothing_is_empty():
+    assert trim_history([]) == []
+
+
+# ---------- Streaming (P3) ----------
+
+def _chunk(text, has_choices=True):
+    chunk = MagicMock()
+    chunk.choices = [MagicMock()] if has_choices else []
+    if has_choices:
+        chunk.choices[0].delta.content = text
+    return chunk
+
+
+def test_stream_answer_yields_pieces_and_skips_empty_ones():
+    client = MagicMock()
+    client.chat.completions.create.return_value = iter([
+        _chunk("Hel"), _chunk(None), _chunk("", True),
+        _chunk(None, has_choices=False), _chunk("lo!"),
+    ])
+    pieces = list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+
+    assert pieces == ["Hel", "lo!"]
+    kwargs = client.chat.completions.create.call_args.kwargs
+    assert kwargs["stream"] is True
+    assert kwargs["model"] == "openai/gpt-oss-120b"

@@ -3,7 +3,12 @@ import streamlit as st
 import os
 from groq import Groq
 from tavily import TavilyClient
-from chat_logic import build_system_message, search_approved_websites
+from chat_logic import (
+    build_system_message,
+    search_approved_websites,
+    stream_answer,
+    trim_history,
+)
 from theme import build_css
 
 # ---------------- PAGE SETTINGS ----------------
@@ -134,30 +139,32 @@ if prompt:
 
     with st.chat_message("assistant"):
 
-        with st.spinner("Thinking..."):
-
-
-            try:
+        try:
+            with st.spinner("Searching approved sources..."):
                 # Never raises: a Tavily error or empty result just means
                 # no approved sources, so the model uses general knowledge.
                 retrieved_matches = search_approved_websites(tavily, prompt)
-                system_message = build_system_message(retrieved_matches)
+            system_message = build_system_message(retrieved_matches)
 
-                api_messages = [system_message] + st.session_state.messages
+            # Only the most recent part of the chat is sent to the model.
+            api_messages = [system_message] + trim_history(
+                st.session_state.messages
+            )
 
-                response = client.chat.completions.create(
-                    model="openai/gpt-oss-120b",
-                    messages=api_messages,
-                    max_tokens=1000
+            # The answer appears as it is being written.
+            answer = st.write_stream(stream_answer(client, api_messages))
+
+            if not str(answer).strip():
+                st.warning(
+                    "I couldn't put an answer together that time. "
+                    "Please try asking again."
                 )
-
-                answer = response.choices[0].message.content
-                st.markdown(answer)
+                st.session_state.messages.pop()
+            else:
                 st.session_state.messages.append(
                     {"role": "assistant", "content": answer}
                 )
 
-            except Exception as e:
-                st.error(f"Something went wrong: {e}")
-                st.session_state.messages.pop()
-
+        except Exception as e:
+            st.error(f"Something went wrong: {e}")
+            st.session_state.messages.pop()
