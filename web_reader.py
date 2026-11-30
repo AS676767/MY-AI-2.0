@@ -1,0 +1,328 @@
+"""Read any public web page for MY AI (Analyze a website).
+
+Safe by design, because a server is opening addresses that students type:
+  * only http/https pages on ordinary ports, no passwords in the address;
+  * pages on private or internal networks are refused (the check is repeated
+    for every redirect);
+  * short timeouts, a total time limit and a download size limit;
+  * robots.txt is respected;
+  * only HTML pages are read, and trafilatura pulls out the readable text.
+
+Before anything is summarized, the page text goes through the
+age-appropriateness check in safety.py. This file has no Streamlit code.
+"""
+
+import ipaddress
+import logging
+import re
+import socket
+import time
+from dataclasses import dataclass
+from urllib import robotparser
+from urllib.parse import urljoin, urlparse
+
+import requests
+
+from chat_logic import get_approved_domains, is_approved_url
+from safety import (
+    OK,
+    REFUSAL_UNCHECKED,
+    REFUSAL_UNSUITABLE_WEBSITE,
+    UNSUITABLE,
+    check_text_age_appropriate,
+)
+
+logger = logging.getLogger(__name__)
+
+# ---- Settings in one place (easy to change) ----
+USER_AGENT = "MyAI-StudentHelper/1.0 (+https://github.com/AS676767/MY-AI-2.0)"
+CONNECT_TIMEOUT = 5            # seconds to connect
+READ_TIMEOUT = 10              # seconds to wait for data
+TOTAL_TIMEOUT = 20             # seconds for one whole page download
+MAX_DOWNLOAD_BYTES = 2_000_000  # biggest page downloaded (about 2 MB)
+MAX_ROBOTS_BYTES = 500_000
+MAX_REDIRECTS = 4
+PAGE_TEXT_CHARS = 12000        # most page text ever checked or sent to the model
+ALLOWED_PORTS = {None, 80, 443}
+HTML_TYPES = ("text/html", "application/xhtml+xml")
+
+URL_PATTERN = re.compile(r"https?://[^\s<>\"'`]+", re.IGNORECASE)
+_TRAILING_PUNCTUATION = ".,;:!?)]}>"
+
+
+class WebReadError(Exception):
+    """A page could not be read. `message` is safe to show to a student."""
+
+    def __init__(self, message, kind="unreachable"):
+        super().__init__(message)
+        self.message = message
+        self.kind = kind
+
+
+@dataclass
+class Page:
+    url: str           # the address the page was finally read from
+    title: str
+    text: str          # readable text, at most PAGE_TEXT_CHARS long
+    approved: bool     # is the site on the approved list?
+
+    def as_context(self):
+        """A plain dict that is safe to keep in the Streamlit session."""
+        return {"url": self.url, "title": self.title,
+                "text": self.text, "approved": self.approved}
+
+
+@dataclass
+class WebOutcome:
+    status: str                 # "ok", "refused" or "error"
+    message: str = ""           # what to tell the student when not "ok"
+    page: "Page | None" = None
+
+
+# ---------- finding links in a message ----------
+
+def extract_urls(text):
+    """All web addresses in `text`, in order, without trailing punctuation."""
+    urls = []
+    for match in URL_PATTERN.findall(text or ""):
+        url = match.rstrip(_TRAILING_PUNCTUATION)
+        if url and url not in urls:
+            urls.append(url)
+    return urls
+
+
+# ---------- keeping the fetch safe ----------
+
+def _host_is_public(host):
+    """True only if every address the host points to is a public one."""
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_global
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    addresses = {info[4][0] for info in infos}
+    if not addresses:
+        return False
+    for address in addresses:
+        try:
+            if not ipaddress.ip_address(address.split("%")[0]).is_global:
+                return False
+        except ValueError:
+            return False
+    return True
+
+
+def _validate_url(url):
+    """Raise WebReadError unless `url` is a normal public web address."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        raise WebReadError("That doesn't look like a valid web address.",
+                           "invalid")
+    host = parsed.hostname or ""
+    if parsed.scheme not in ("http", "https") or not host:
+        raise WebReadError("That doesn't look like a valid web address.",
+                           "invalid")
+    if parsed.username or parsed.password or port not in ALLOWED_PORTS:
+        raise WebReadError("I can only open ordinary public web pages.",
+                           "invalid")
+    if not _host_is_public(host):
+        raise WebReadError("I can only open ordinary public web pages.",
+                           "invalid")
+    return parsed
+
+
+def _get_once(url, max_bytes):
+    """One request, never following redirects.
+
+    Returns (status_code, headers, body_bytes). The body is cut off at
+    `max_bytes` and the whole download must finish within TOTAL_TIMEOUT.
+    """
+    _validate_url(url)
+    try:
+        response = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT,
+                     "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"},
+            timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+            stream=True,
+            allow_redirects=False,
+        )
+    except requests.RequestException as error:
+        logger.info("Could not reach %s: %s", url, error)
+        raise WebReadError("I couldn't reach that website.", "unreachable")
+
+    try:
+        status = response.status_code
+        headers = response.headers
+        if 300 <= status < 400:
+            return status, headers, b""
+        body = bytearray()
+        deadline = time.monotonic() + TOTAL_TIMEOUT
+        try:
+            for chunk in response.iter_content(chunk_size=16384):
+                body.extend(chunk)
+                if len(body) >= max_bytes or time.monotonic() > deadline:
+                    break
+        except requests.RequestException as error:
+            logger.info("Download from %s stopped: %s", url, error)
+            if not body:
+                raise WebReadError("I couldn't finish reading that website.",
+                                   "unreachable")
+        return status, headers, bytes(body[:max_bytes])
+    finally:
+        response.close()
+
+
+def _robots_allows(url):
+    """Does the site's robots.txt let MY AI read this page?
+
+    Follows the usual rules: no robots.txt (or any 4xx other than 401/403)
+    means allowed; 401/403 and server errors mean not allowed.
+    """
+    parsed = urlparse(url)
+    robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+    try:
+        status, headers, body = _get_once(robots_url, MAX_ROBOTS_BYTES)
+        if 300 <= status < 400:
+            # Follow one redirect (the address is checked again inside).
+            target = urljoin(robots_url, headers.get("Location", ""))
+            status, headers, body = _get_once(target, MAX_ROBOTS_BYTES)
+    except WebReadError:
+        return False
+    if status in (401, 403) or status >= 500:
+        return False
+    if status != 200:
+        return True
+    parser = robotparser.RobotFileParser()
+    parser.parse(body.decode("utf-8", errors="replace").splitlines())
+    return parser.can_fetch(USER_AGENT, url)
+
+
+def _download_html(url):
+    """Download a page (following a few safe redirects). Returns (url, bytes)."""
+    for _ in range(MAX_REDIRECTS + 1):
+        _validate_url(url)
+        if not _robots_allows(url):
+            raise WebReadError(
+                "That website asks automated tools not to read it, "
+                "so I can't open it.", "robots")
+        status, headers, body = _get_once(url, MAX_DOWNLOAD_BYTES)
+        if 300 <= status < 400:
+            location = headers.get("Location")
+            if not location:
+                raise WebReadError("I couldn't open that page.", "unreachable")
+            url = urljoin(url, location)
+            continue
+        if status != 200:
+            raise WebReadError(
+                f"That website didn't let me open the page (error {status}).",
+                "unreachable")
+        content_type = (headers.get("Content-Type") or "").split(";")[0]
+        if content_type.strip().lower() not in HTML_TYPES:
+            raise WebReadError(
+                "That link isn't a normal web page, so I can't read it.",
+                "not_html")
+        return url, body
+    raise WebReadError("That link sends me around in circles, "
+                       "so I can't open it.", "unreachable")
+
+
+def _clean_text(text):
+    return re.sub(r"\n{3,}", "\n\n", (text or "").strip())
+
+
+def fetch_page(url):
+    """Read a public web page. Raises WebReadError (with a kind message)."""
+    import trafilatura  # imported here so tests and startup stay light
+
+    final_url, html = _download_html(url)
+    try:
+        text = trafilatura.extract(
+            html, include_comments=False, include_tables=True, url=final_url
+        )
+        metadata = trafilatura.extract_metadata(html)
+        title = (getattr(metadata, "title", "") or "").strip()
+    except Exception as error:
+        logger.warning("Could not extract text from %s: %s", final_url, error)
+        text, title = None, ""
+
+    text = _clean_text(text)
+    if len(text) < 50:
+        raise WebReadError(
+            "I couldn't find any readable text on that page. It may need "
+            "a login or load its words with scripts.", "empty")
+    if len(text) > PAGE_TEXT_CHARS:
+        text = text[:PAGE_TEXT_CHARS].rsplit(" ", 1)[0].rstrip() + " …"
+
+    approved = is_approved_url(final_url, get_approved_domains())
+    return Page(url=final_url, title=title[:200], text=text, approved=approved)
+
+
+def open_page_for_students(client, url):
+    """Read a page, then check it is suitable for students.
+
+    Only a page that passes the check comes back with status "ok". Never raises.
+    """
+    try:
+        page = fetch_page(url)
+    except WebReadError as error:
+        return WebOutcome("error", error.message)
+    except Exception as error:  # a surprise must never crash the app
+        logger.warning("Unexpected error reading %s: %s", url, error)
+        return WebOutcome("error", "I couldn't open that page.")
+
+    verdict = check_text_age_appropriate(
+        client, page.text, what="web page", title=page.title, url=page.url
+    )
+    if verdict == OK:
+        return WebOutcome("ok", page=page)
+    if verdict == UNSUITABLE:
+        return WebOutcome("refused", REFUSAL_UNSUITABLE_WEBSITE)
+    return WebOutcome("refused", REFUSAL_UNCHECKED)
+
+
+# ---------- showing the page to the model and the student ----------
+
+NOT_APPROVED_NOTE = (
+    "ℹ️ *Note: this website isn't on my approved list, so double-check "
+    "important facts with a trusted source or a teacher.*"
+)
+
+
+def _link_title(page):
+    title = re.sub(r"[\[\]\n\r]", " ", page.title or "").strip()
+    return title or page.url
+
+
+def page_header(page):
+    """A link to the page, shown above the answer."""
+    link = page.url.replace("(", "%28").replace(")", "%29")
+    return f"🔗 **Page:** [{_link_title(page)}]({link})\n\n"
+
+
+def page_footer(page):
+    """What to add under the answer (only when the site isn't approved)."""
+    return "" if page.approved else f"\n\n{NOT_APPROVED_NOTE}"
+
+
+def stream_with_page_notes(pieces, page):
+    """Wrap a streamed answer: link first, 'not approved' note last.
+
+    If the model writes nothing, nothing is yielded, so the app's
+    empty-answer handling still works.
+    """
+    started = False
+    for piece in pieces:
+        if not started:
+            started = True
+            yield page_header(page)
+        yield piece
+    if started:
+        footer = page_footer(page)
+        if footer:
+            yield footer
