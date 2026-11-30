@@ -10,6 +10,11 @@ from chat_logic import (
     trim_history,
 )
 from theme import build_css
+from web_reader import (
+    extract_urls,
+    open_page_for_students,
+    stream_with_page_notes,
+)
 
 # ---------------- PAGE SETTINGS ----------------
 
@@ -76,6 +81,7 @@ with st.sidebar:
                 st.session_state.messages.copy()
             )
         st.session_state.messages = []
+        st.session_state.pop("page_context", None)
         st.rerun()
 
     st.markdown("### Recent conversations")
@@ -92,6 +98,7 @@ with st.sidebar:
 
     if st.button("Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
+        st.session_state.pop("page_context", None)
         st.rerun()
 
     st.toggle("🌙 Dark mode", key="dark_mode")
@@ -117,6 +124,31 @@ if not st.session_state.messages:
         unsafe_allow_html=True
     )
 
+# ---------------- ANALYZE A WEBSITE BOX ----------------
+
+with st.expander("🔗 Analyze a website"):
+    st.caption(
+        "Paste a link and MY AI will read the page and summarize it. "
+        "It first checks that the page is suitable for students. "
+        "You can also just paste a link in the chat."
+    )
+    website_url = st.text_input(
+        "Website address", key="analyze_url",
+        placeholder="https://example.com/article",
+        label_visibility="collapsed",
+    )
+    if st.button("Analyze this page"):
+        found = extract_urls(website_url)
+        if found:
+            st.session_state.pending_prompt = (
+                f"Please summarize this page and explain the main ideas: "
+                f"{found[0]}"
+            )
+            st.rerun()
+        else:
+            st.warning("Please paste a full web address starting with "
+                       "http:// or https://")
+
 # Display previous messages
 
 for message in st.session_state.messages:
@@ -127,6 +159,9 @@ for message in st.session_state.messages:
 # ---------------- USER INPUT ----------------
 
 prompt = st.chat_input("Message My Generative AI...")
+if not prompt:
+    # A request made with the "Analyze a website" box above.
+    prompt = st.session_state.pop("pending_prompt", None)
 
 if prompt:
 
@@ -140,11 +175,33 @@ if prompt:
     with st.chat_message("assistant"):
 
         try:
-            with st.spinner("Searching approved sources..."):
-                # Never raises: a Tavily error or empty result just means
-                # no approved sources, so the model uses general knowledge.
-                retrieved_matches = search_approved_websites(tavily, prompt)
-            system_message = build_system_message(retrieved_matches)
+            links = extract_urls(prompt)
+            page_notes = None   # set when the student shared a new link
+
+            if links:
+                # A link was shared: read the page and check it is suitable
+                # for students BEFORE anything is answered or summarized.
+                with st.spinner("Reading the page and checking it is suitable "
+                                "for students..."):
+                    outcome = open_page_for_students(client, links[0])
+                if outcome.status != "ok":
+                    st.markdown(outcome.message)
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": outcome.message}
+                    )
+                    st.stop()
+                st.session_state.page_context = outcome.page.as_context()
+                page_notes = outcome.page
+                retrieved_matches = []   # the page itself is the source
+            else:
+                with st.spinner("Searching approved sources..."):
+                    # Never raises: a Tavily error or empty result just means
+                    # no approved sources, so the model uses general knowledge.
+                    retrieved_matches = search_approved_websites(tavily, prompt)
+
+            system_message = build_system_message(
+                retrieved_matches, page=st.session_state.get("page_context")
+            )
 
             # Only the most recent part of the chat is sent to the model.
             api_messages = [system_message] + trim_history(
@@ -152,7 +209,10 @@ if prompt:
             )
 
             # The answer appears as it is being written.
-            answer = st.write_stream(stream_answer(client, api_messages))
+            pieces = stream_answer(client, api_messages)
+            if page_notes is not None:
+                pieces = stream_with_page_notes(pieces, page_notes)
+            answer = st.write_stream(pieces)
 
             if not str(answer).strip():
                 st.warning(

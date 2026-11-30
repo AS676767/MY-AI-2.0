@@ -1,0 +1,438 @@
+from unittest.mock import MagicMock, patch
+
+import pytest
+import requests
+
+import web_reader
+from safety import REFUSAL_UNCHECKED, REFUSAL_UNSUITABLE_WEBSITE
+from web_reader import (
+    NOT_APPROVED_NOTE,
+    Page,
+    WebReadError,
+    extract_urls,
+    fetch_page,
+    open_page_for_students,
+    page_header,
+    stream_with_page_notes,
+)
+
+ARTICLE = (
+    "<html><head><title>All about volcanoes</title></head><body>"
+    "<nav>Home | About | Contact</nav><article><h1>All about volcanoes</h1>"
+    + "".join(
+        f"<p>Volcanoes form where hot rock from inside the Earth reaches the "
+        f"surface. This is fact number {i}, written for curious students.</p>"
+        for i in range(8)
+    )
+    + "</article><footer>Copyright</footer></body></html>"
+)
+
+
+class FakeResponse:
+    def __init__(self, status=200, body=b"", headers=None):
+        self.status_code = status
+        self.headers = headers or {}
+        self._body = body
+        self.closed = False
+
+    def iter_content(self, chunk_size=1):
+        for i in range(0, len(self._body), chunk_size):
+            yield self._body[i:i + chunk_size]
+
+    def close(self):
+        self.closed = True
+
+
+def html_response(body=ARTICLE, status=200, content_type="text/html; charset=utf-8"):
+    return FakeResponse(status, body.encode(), {"Content-Type": content_type})
+
+
+def robots(text="User-agent: *\nAllow: /"):
+    return FakeResponse(200, text.encode(), {"Content-Type": "text/plain"})
+
+
+def fake_web(routes):
+    """Patch requests.get and the public-host check, using a dict of routes.
+
+    A route value is a response, or a list of responses used in turn.
+    Returns the list of URLs that were requested.
+    """
+    seen = []
+
+    def fake_get(url, **kwargs):
+        seen.append(url)
+        assert kwargs["allow_redirects"] is False
+        assert kwargs["timeout"]
+        value = routes[url]
+        if isinstance(value, list):
+            value = value.pop(0)
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    patches = (
+        patch("web_reader.requests.get", side_effect=fake_get),
+        patch("web_reader._host_is_public", return_value=True),
+    )
+    return patches, seen
+
+
+class Web:
+    def __init__(self, routes):
+        self.patches, self.seen = fake_web(routes)
+
+    def __enter__(self):
+        for p in self.patches:
+            p.start()
+        return self.seen
+
+    def __exit__(self, *exc):
+        for p in self.patches:
+            p.stop()
+
+
+# ---------- finding links ----------
+
+def test_extract_urls_finds_links_and_trims_punctuation():
+    text = "Look at https://example.com/a?b=1, and (http://foo.org/page). Thanks!"
+    assert extract_urls(text) == ["https://example.com/a?b=1",
+                                  "http://foo.org/page"]
+
+
+def test_extract_urls_none_and_duplicates():
+    assert extract_urls("no links here") == []
+    assert extract_urls("") == []
+    assert extract_urls("https://a.org https://a.org") == ["https://a.org"]
+
+
+# ---------- keeping the fetch safe ----------
+
+@pytest.mark.parametrize("host", [
+    "127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "::1",
+    "172.16.0.1", "0.0.0.0",
+])
+def test_private_addresses_are_not_public(host):
+    assert web_reader._host_is_public(host) is False
+
+
+def test_public_address_is_public():
+    assert web_reader._host_is_public("8.8.8.8") is True
+
+
+def test_hostname_pointing_inside_is_not_public():
+    with patch("web_reader.socket.getaddrinfo",
+               return_value=[(2, 1, 6, "", ("10.1.2.3", 0))]):
+        assert web_reader._host_is_public("sneaky.example.com") is False
+
+
+def test_hostname_that_does_not_resolve_is_not_public():
+    with patch("web_reader.socket.getaddrinfo", side_effect=OSError):
+        assert web_reader._host_is_public("nope.invalid") is False
+
+
+@pytest.mark.parametrize("url", [
+    "ftp://example.com/file",
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "https://user:pass@example.com/",
+    "https://example.com:8080/",
+    "http://127.0.0.1/admin",
+    "http://localhost/",
+    "https://",
+    "not a url",
+])
+def test_bad_addresses_are_refused_without_any_request(url):
+    with patch("web_reader.requests.get") as get:
+        with pytest.raises(WebReadError):
+            fetch_page(url)
+    get.assert_not_called()
+
+
+def test_redirect_to_a_private_address_is_blocked():
+    def public(host):
+        return host != "169.254.169.254"
+
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/start": FakeResponse(
+            302, b"", {"Location": "http://169.254.169.254/latest/meta-data"}),
+    }
+    patches, seen = fake_web(routes)
+    patches = (patches[0], patch("web_reader._host_is_public", side_effect=public))
+    for p in patches:
+        p.start()
+    try:
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/start")
+    finally:
+        for p in patches:
+            p.stop()
+    assert "169.254.169.254" not in " ".join(seen)
+    assert error.value.kind == "invalid"
+
+
+def test_too_many_redirects_gives_up():
+    routes = {
+        "https://example.com/robots.txt": [robots() for _ in range(10)],
+        "https://example.com/loop": [
+            FakeResponse(302, b"", {"Location": "https://example.com/loop"})
+            for _ in range(10)
+        ],
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError):
+            fetch_page("https://example.com/loop")
+
+
+# ---------- robots.txt ----------
+
+def test_robots_txt_disallow_is_respected():
+    routes = {
+        "https://example.com/robots.txt": robots("User-agent: *\nDisallow: /"),
+        "https://example.com/page": html_response(),
+    }
+    with Web(routes) as seen:
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/page")
+    assert error.value.kind == "robots"
+    assert "https://example.com/page" not in seen
+
+
+def test_robots_txt_can_block_just_one_folder():
+    routes = {
+        "https://example.com/robots.txt": [
+            robots("User-agent: *\nDisallow: /private/"),
+            robots("User-agent: *\nDisallow: /private/"),
+        ],
+        "https://example.com/private/a": html_response(),
+        "https://example.com/public/b": html_response(),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError):
+            fetch_page("https://example.com/private/a")
+        assert fetch_page("https://example.com/public/b").title
+
+
+def test_missing_robots_txt_means_allowed():
+    routes = {
+        "https://example.com/robots.txt": FakeResponse(404),
+        "https://example.com/page": html_response(),
+    }
+    with Web(routes):
+        assert "volcanoes" in fetch_page("https://example.com/page").text
+
+
+@pytest.mark.parametrize("status", [401, 403, 500, 503])
+def test_robots_txt_access_denied_or_broken_means_not_allowed(status):
+    routes = {
+        "https://example.com/robots.txt": FakeResponse(status),
+        "https://example.com/page": html_response(),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/page")
+    assert error.value.kind == "robots"
+
+
+def test_unreachable_robots_txt_means_not_allowed():
+    routes = {
+        "https://example.com/robots.txt": requests.ConnectTimeout("slow"),
+        "https://example.com/page": html_response(),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError):
+            fetch_page("https://example.com/page")
+
+
+# ---------- reading the page ----------
+
+def test_page_text_and_title_are_extracted():
+    routes = {
+        "https://example.com/volcano": html_response(),
+        "https://example.com/robots.txt": robots(),
+    }
+    with Web(routes):
+        page = fetch_page("https://example.com/volcano")
+    assert page.title == "All about volcanoes"
+    assert "hot rock from inside the Earth" in page.text
+    assert "Copyright" not in page.text
+    assert page.approved is False
+
+
+def test_site_on_the_approved_list_is_marked_approved():
+    routes = {
+        "https://www.nasa.gov/robots.txt": robots(),
+        "https://www.nasa.gov/moon": html_response(),
+    }
+    with Web(routes):
+        assert fetch_page("https://www.nasa.gov/moon").approved is True
+
+
+def test_redirect_is_followed_and_final_address_is_used():
+    routes = {
+        "https://example.com/robots.txt": [robots(), robots()],
+        "https://example.com/old": FakeResponse(
+            301, b"", {"Location": "/new"}),
+        "https://example.com/new": html_response(),
+    }
+    with Web(routes):
+        page = fetch_page("https://example.com/old")
+    assert page.url == "https://example.com/new"
+
+
+def test_pdf_and_other_non_html_are_refused():
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/doc.pdf": FakeResponse(
+            200, b"%PDF-1.4", {"Content-Type": "application/pdf"}),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/doc.pdf")
+    assert error.value.kind == "not_html"
+
+
+def test_error_status_gives_friendly_message():
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/gone": FakeResponse(404, b"",
+                                                  {"Content-Type": "text/html"}),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/gone")
+    assert "404" in error.value.message
+
+
+def test_network_error_gives_friendly_message():
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/slow": requests.ReadTimeout("slow"),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/slow")
+    assert error.value.kind == "unreachable"
+    assert "Traceback" not in error.value.message
+
+
+def test_page_with_no_readable_text_is_refused():
+    empty = "<html><body><script>load()</script></body></html>"
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/js": html_response(empty),
+    }
+    with Web(routes):
+        with pytest.raises(WebReadError) as error:
+            fetch_page("https://example.com/js")
+    assert error.value.kind == "empty"
+
+
+def test_download_is_cut_off_at_the_size_limit():
+    big = "<html><body><article>" + "<p>word " * 400_000 + "</article></body></html>"
+    response = html_response(big)
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/big": response,
+    }
+    with Web(routes), patch.object(web_reader, "MAX_DOWNLOAD_BYTES", 50_000):
+        status, headers, body = web_reader._get_once(
+            "https://example.com/big", 50_000)
+    assert len(body) == 50_000
+    assert response.closed
+
+
+def test_text_sent_to_the_model_is_limited():
+    long_article = "<html><body><article>" + "".join(
+        f"<p>Sentence number {i} is about volcanoes and the Earth.</p>"
+        for i in range(2000)
+    ) + "</article></body></html>"
+    routes = {
+        "https://example.com/robots.txt": robots(),
+        "https://example.com/long": html_response(long_article),
+    }
+    with Web(routes):
+        page = fetch_page("https://example.com/long")
+    assert len(page.text) <= web_reader.PAGE_TEXT_CHARS + 5
+
+
+# ---------- age check in front of everything ----------
+
+def good_page():
+    return Page(url="https://example.com/volcano", title="Volcanoes",
+                text="Volcanoes are cool. " * 10, approved=False)
+
+
+def test_suitable_page_is_returned():
+    with patch("web_reader.fetch_page", return_value=good_page()), \
+         patch("web_reader.check_text_age_appropriate", return_value="ok"):
+        outcome = open_page_for_students(MagicMock(), "https://example.com/volcano")
+    assert outcome.status == "ok"
+    assert outcome.page.title == "Volcanoes"
+
+
+def test_unsuitable_page_is_refused_politely_with_no_page_text():
+    with patch("web_reader.fetch_page", return_value=good_page()), \
+         patch("web_reader.check_text_age_appropriate", return_value="unsuitable"):
+        outcome = open_page_for_students(MagicMock(), "https://example.com/x")
+    assert outcome.status == "refused"
+    assert outcome.message == REFUSAL_UNSUITABLE_WEBSITE
+    assert outcome.page is None
+
+
+def test_failed_age_check_is_treated_as_refused():
+    with patch("web_reader.fetch_page", return_value=good_page()), \
+         patch("web_reader.check_text_age_appropriate", return_value="unchecked"):
+        outcome = open_page_for_students(MagicMock(), "https://example.com/x")
+    assert outcome.status == "refused"
+    assert outcome.message == REFUSAL_UNCHECKED
+
+
+def test_fetch_problem_is_an_error_message_not_a_crash():
+    with patch("web_reader.fetch_page",
+               side_effect=WebReadError("I couldn't reach that website.")), \
+         patch("web_reader.check_text_age_appropriate") as check:
+        outcome = open_page_for_students(MagicMock(), "https://example.com/x")
+    assert outcome.status == "error"
+    assert "couldn't reach" in outcome.message
+    check.assert_not_called()
+
+
+def test_surprise_exception_is_handled():
+    with patch("web_reader.fetch_page", side_effect=ValueError("boom")):
+        outcome = open_page_for_students(MagicMock(), "https://example.com/x")
+    assert outcome.status == "error"
+    assert "boom" not in outcome.message
+
+
+# ---------- link and note around the answer ----------
+
+def test_header_links_the_page():
+    page = Page("https://example.com/v", "Volcanoes [intro]", "text" * 20, False)
+    assert page_header(page) == (
+        "🔗 **Page:** [Volcanoes  intro](https://example.com/v)\n\n")
+
+
+def test_header_link_survives_brackets_in_the_address():
+    page = Page("https://en.wikipedia.org/wiki/Etna_(volcano)", "Etna", "x" * 60, False)
+    assert "(https://en.wikipedia.org/wiki/Etna_%28volcano%29)" in page_header(page)
+
+
+def test_header_uses_address_when_there_is_no_title():
+    page = Page("https://example.com/v", "", "text" * 20, False)
+    assert "[https://example.com/v](https://example.com/v)" in page_header(page)
+
+
+def test_unapproved_site_gets_note_and_approved_site_does_not():
+    unapproved = Page("https://example.com/v", "T", "x", approved=False)
+    approved = Page("https://www.nasa.gov/v", "T", "x", approved=True)
+    out = "".join(stream_with_page_notes(iter(["Hello", " there"]), unapproved))
+    assert out.startswith("🔗") and "Hello there" in out
+    assert out.endswith(NOT_APPROVED_NOTE)
+    out = "".join(stream_with_page_notes(iter(["Hello"]), approved))
+    assert NOT_APPROVED_NOTE not in out and "nasa.gov" in out
+
+
+def test_empty_model_answer_yields_nothing():
+    page = Page("https://example.com/v", "T", "x", approved=False)
+    assert list(stream_with_page_notes(iter([]), page)) == []
