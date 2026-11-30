@@ -9,3 +9,7 @@ python -m pytest
 ```
 
 The tests use fake Groq and Tavily clients, so no API keys are needed.
+
+## Dark mode
+
+Use the **🌙 Dark mode** switch in the sidebar. It restyles the whole page and is remembered for the session. The colours live in `theme.py`.
