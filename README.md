@@ -46,6 +46,16 @@ Tap **＋**, open the **Book** tab and use **…or find a book by name** (add th
 - The same age-appropriateness check as for uploaded books runs first. If the book isn't suitable, MY AI politely says it can't help with it.
 - Downloads are only allowed from `gutenberg.org` and `archive.org`, with timeouts and size limits (`book_finder.py`). If the title matches several books, add the author's name. If a book library can't be reached, MY AI says to try again in a minute. No new key is needed (Tavily is optional and only improves the reviews for copyrighted books).
 
+## Ask about a picture
+
+Tap **＋**, open the **Picture** tab, upload a PNG, JPG or WEBP picture (homework, a diagram, an animal, a place...), optionally type your question, and press **Ask about this picture**. MY AI then answers, and follow-up questions keep using the same picture until you press **Remove the picture**, **New Chat** or **Clear Current Chat** (nothing needs to be uploaded again).
+
+- The picture is first checked as suitable for students by a separate model call. If it isn't (or the check can't be done), MY AI politely says it can't help with that picture and does not use it. The check runs once per picture, not on every question.
+- With a `GEMINI_API_KEY`, a free-tier Gemini vision model answers (model names in `ai_config.py`). If Gemini is busy (HTTP 429) or fails, or there is no key, a Groq vision model answers instead (`GROQ_VISION_MODELS` in `ai_config.py`; check [Groq's vision page](https://console.groq.com/docs/vision) now and then). If both are busy, MY AI says to try again in a minute.
+- The file is checked to be a real PNG, JPG or WEBP picture (up to 10 MB), then shrunk to at most 1600 pixels on the long side and saved as a plain JPEG, which also removes hidden camera data such as the place where a photo was taken.
+- MY AI describes what it sees but does not say who a real person is from their face.
+- **Privacy:** Google may use content sent through the free Gemini tier to improve its products, so the box tells people to use only pictures they are happy to share.
+
 ## Secrets
 
 Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally):
@@ -53,5 +63,5 @@ Add these in Streamlit Community Cloud under **Manage app → Settings → Secre
 ```
 GROQ_API_KEY = "..."
 TAVILY_API_KEY = "..."
-GEMINI_API_KEY = "..."   # optional: books (and later pictures); free key from https://aistudio.google.com/apikey
+GEMINI_API_KEY = "..."   # optional: books and pictures; free key from https://aistudio.google.com/apikey
 ```

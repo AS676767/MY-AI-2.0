@@ -135,4 +135,4 @@ def test_questions_without_links_still_search_approved_sources():
 def test_website_and_book_tools_live_in_one_plus_menu_not_expanders():
     app, *_ = run("What is 2 + 2?", fake_groq("4"))
     assert len(app.expander) == 0
-    assert [t.label for t in app.tabs] == ["🔗 Website", "📚 Book"]
+    assert [t.label for t in app.tabs] == ["🔗 Website", "📚 Book", "🖼️ Picture"]

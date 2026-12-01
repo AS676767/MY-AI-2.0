@@ -23,8 +23,20 @@ from book_reader import (
     load_book,
 )
 from gemini_client import make_client as make_gemini_client
-from safety import OK, REFUSAL_UNCHECKED, REFUSAL_UNSUITABLE_BOOK, UNSUITABLE
+from safety import (
+    OK,
+    REFUSAL_UNCHECKED,
+    REFUSAL_UNSUITABLE_BOOK,
+    REFUSAL_UNSUITABLE_PICTURE,
+    UNSUITABLE,
+)
 from theme import build_css, system_prefers_dark
+from vision_analysis import (
+    PictureError,
+    check_picture_age_appropriate,
+    prepare_picture,
+    stream_picture_answer,
+)
 from web_reader import (
     extract_urls,
     open_page_for_students,
@@ -74,7 +86,7 @@ if not api_key:
 
 client = Groq(api_key=api_key)
 
-# Gemini is optional: it powers book analysis (and later, pictures). Without a
+# Gemini is optional: it powers book and picture analysis. Without a
 # key, or if Gemini fails, MY AI falls back to Groq.
 gemini = make_gemini_client(get_secret("GEMINI_API_KEY"))
 
@@ -105,6 +117,7 @@ with st.sidebar:
         st.session_state.messages = []
         st.session_state.pop("page_context", None)
         st.session_state.pop("book", None)
+        st.session_state.pop("picture", None)
         st.rerun()
 
     st.markdown("### Recent conversations")
@@ -127,12 +140,14 @@ with st.sidebar:
                 st.session_state.messages = []
                 st.session_state.pop("page_context", None)
                 st.session_state.pop("book", None)
+                st.session_state.pop("picture", None)
                 st.rerun()
 
             if tavily is None:
                 st.caption("Approved-source search is off (no Tavily key).")
             if gemini is None:
-                st.caption("Gemini is off (no key): books use the Groq fallback.")
+                st.caption("Gemini is off (no key): books and pictures use the "
+                    "Groq fallback.")
             st.caption("Powered by Groq AI")
 
 # ---------------- MAIN SCREEN ----------------
@@ -168,19 +183,30 @@ if active_book:
         st.session_state.pop("book", None)
         st.rerun()
 
+active_picture = st.session_state.get("picture")
+if active_picture:
+    st.info(f"🖼️ Talking about your picture **{active_picture['name']}**. "
+            "Ask anything about it, or remove it to chat normally.")
+    if st.button("Remove the picture"):
+        st.session_state.pop("picture", None)
+        st.rerun()
+
 # Display previous messages
 
 for message in st.session_state.messages:
 
     with st.chat_message(message["role"]):
+        if message.get("image"):
+            st.image(message["image"], width=260)
         st.markdown(message["content"])
 
 # ---------------- ＋ MENU (analyze a website or a book) ----------------
 
 # A small round ＋ button just above the message box, at its left corner.
 with st.container(key="plus_menu"):
-    with st.popover("＋", help="Analyze a website or a book"):
-        website_tab, book_tab = st.tabs(["🔗 Website", "📚 Book"])
+    with st.popover("＋", help="Analyze a website, a book or a picture"):
+        website_tab, book_tab, picture_tab = st.tabs(
+            ["🔗 Website", "📚 Book", "🖼️ Picture"])
 
         with website_tab:
             st.caption(
@@ -238,6 +264,7 @@ with st.container(key="plus_menu"):
                     if verdict == OK:
                         st.session_state.book = new_book.as_state()
                         st.session_state.pop("page_context", None)
+                        st.session_state.pop("picture", None)
                         st.rerun()
                     elif verdict == UNSUITABLE:
                         st.session_state.pop("book", None)
@@ -271,6 +298,7 @@ with st.container(key="plus_menu"):
                     if found.status == "ok":
                         st.session_state.book = found.book.as_state()
                         st.session_state.pop("page_context", None)
+                        st.session_state.pop("picture", None)
                         st.session_state.book_intro_pending = True
                         st.session_state.pending_prompt = (
                             "Please give me a short overview of this book: "
@@ -278,6 +306,55 @@ with st.container(key="plus_menu"):
                         st.rerun()
                     else:
                         st.warning(found.message)
+
+        with picture_tab:
+            st.caption(
+                "Upload a PNG, JPG or WEBP picture (homework, a diagram, an "
+                "animal, a place...) and ask about it. MY AI first checks "
+                "that the picture is suitable for students."
+            )
+            if gemini is not None:
+                st.caption(
+                    "🔒 The picture is sent to Google Gemini (free version), and "
+                    "Google may use free-version content to improve its products. "
+                    "Only use pictures you are happy to share, and avoid pictures "
+                    "of people's faces."
+                )
+            picture_file = st.file_uploader(
+                "Picture file", type=["png", "jpg", "jpeg", "webp"],
+                key="picture_file", label_visibility="collapsed",
+            )
+            picture_question = st.text_input(
+                "What do you want to know about it?", key="picture_question",
+                placeholder="What is in this picture? (optional)",
+            )
+            if st.button("Ask about this picture"):
+                try:
+                    if picture_file is None:
+                        raise PictureError("Upload a picture first.")
+                    with st.spinner("Opening the picture..."):
+                        new_picture = prepare_picture(
+                            picture_file.name, picture_file.getvalue())
+                    with st.spinner("Checking the picture is suitable for "
+                                    "students..."):
+                        verdict = check_picture_age_appropriate(
+                            gemini, client, new_picture)
+                    if verdict == OK:
+                        st.session_state.picture = new_picture.as_state()
+                        st.session_state.pop("book", None)
+                        st.session_state.pop("page_context", None)
+                        st.session_state.pending_prompt = (
+                            picture_question.strip()
+                            or "What is in this picture? Please explain it simply.")
+                        st.rerun()
+                    elif verdict == UNSUITABLE:
+                        st.session_state.pop("picture", None)
+                        st.warning(REFUSAL_UNSUITABLE_PICTURE)
+                    else:
+                        st.session_state.pop("picture", None)
+                        st.warning(REFUSAL_UNCHECKED)
+                except PictureError as error:
+                    st.warning(error.message)
 
 # ---------------- USER INPUT ----------------
 
@@ -288,11 +365,17 @@ if not prompt:
 
 if prompt:
 
-    st.session_state.messages.append(
-        {"role": "user", "content": prompt}
-    )
+    user_message = {"role": "user", "content": prompt}
+    # The picture is shown once, with the first question about it.
+    if (active_picture and not extract_urls(prompt)
+            and not active_picture.get("shown")):
+        user_message["image"] = active_picture["data"]
+        active_picture["shown"] = True
+    st.session_state.messages.append(user_message)
 
     with st.chat_message("user"):
+        if user_message.get("image"):
+            st.image(user_message["image"], width=260)
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
@@ -329,6 +412,20 @@ if prompt:
                 if book_intro:
                     pieces = with_intro(book_intro, pieces)
                 answer = st.write_stream(pieces)
+                if not str(answer).strip():
+                    st.warning("I couldn't put an answer together that time. "
+                               "Please try asking again.")
+                    st.session_state.messages.pop()
+                else:
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": answer})
+                st.stop()
+
+            if active_picture and not links:
+                # A picture is loaded: answer about it (Gemini, else Groq).
+                history = trim_history(st.session_state.messages[:-1])
+                answer = st.write_stream(stream_picture_answer(
+                    active_picture, prompt, history, gemini, client))
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
