@@ -3,13 +3,41 @@ import streamlit as st
 import os
 from groq import Groq
 from tavily import TavilyClient
+from answer_images import get_answer_pictures
 from chat_logic import (
     build_system_message,
-    search_approved_websites,
+    search_approved_with_images,
     stream_answer,
     trim_history,
 )
-from theme import build_css
+from book_analysis import stream_book_answer
+from book_finder import (
+    book_found_intro,
+    find_and_load_book,
+    find_book_request,
+    with_intro,
+)
+from book_reader import (
+    BookError,
+    book_from_text,
+    check_book_age_appropriate,
+    load_book,
+)
+from gemini_client import make_client as make_gemini_client
+from safety import (
+    OK,
+    REFUSAL_UNCHECKED,
+    REFUSAL_UNSUITABLE_BOOK,
+    REFUSAL_UNSUITABLE_PICTURE,
+    UNSUITABLE,
+)
+from theme import build_css, system_prefers_dark
+from vision_analysis import (
+    PictureError,
+    check_picture_age_appropriate,
+    prepare_picture,
+    stream_picture_answer,
+)
 from web_reader import (
     extract_urls,
     open_page_for_students,
@@ -30,6 +58,11 @@ st.set_page_config(
 # The light/dark choice lives in st.session_state["dark_mode"] (set by the
 # toggle in the sidebar) and is remembered for the whole session. On the very
 # first run the toggle doesn't exist yet, so the default is light.
+if "dark_mode" not in st.session_state:
+    # First visit: start in step with the browser/computer setting, so the
+    # page never disagrees with it. After that the Settings switch is the
+    # only dark-mode control (Streamlit's own theme menu is hidden).
+    st.session_state["dark_mode"] = system_prefers_dark()
 dark_mode = bool(st.session_state.get("dark_mode", False))
 st.markdown(build_css("dark" if dark_mode else "light"), unsafe_allow_html=True)
 
@@ -54,6 +87,10 @@ if not api_key:
 
 client = Groq(api_key=api_key)
 
+# Gemini is optional: it powers book and picture analysis. Without a
+# key, or if Gemini fails, MY AI falls back to Groq.
+gemini = make_gemini_client(get_secret("GEMINI_API_KEY"))
+
 # Tavily is optional: without it, MY AI answers simple questions
 # from general knowledge instead of stopping.
 tavily_api_key = get_secret("TAVILY_API_KEY")
@@ -73,8 +110,6 @@ with st.sidebar:
     st.markdown("## ✨ My Generative AI")
     st.caption("Your personal AI assistant")
 
-    st.divider()
-
     if st.button("＋  New Chat", use_container_width=True):
         if st.session_state.messages:
             st.session_state.conversations.append(
@@ -82,6 +117,8 @@ with st.sidebar:
             )
         st.session_state.messages = []
         st.session_state.pop("page_context", None)
+        st.session_state.pop("book", None)
+        st.session_state.pop("picture", None)
         st.rerun()
 
     st.markdown("### Recent conversations")
@@ -94,20 +131,25 @@ with st.sidebar:
 
             st.caption(f"💬 {title}")
 
-    st.divider()
+    # The less-needed controls live in one Settings menu at the bottom, so
+    # the sidebar itself stays calm: New Chat and the recent conversations.
+    with st.container(key="settings_menu"):
+        with st.popover("⚙️ Settings", use_container_width=True):
+            st.toggle("🌙 Dark mode", key="dark_mode")
 
-    if st.button("Clear Current Chat", use_container_width=True):
-        st.session_state.messages = []
-        st.session_state.pop("page_context", None)
-        st.rerun()
+            if st.button("Clear Current Chat", use_container_width=True):
+                st.session_state.messages = []
+                st.session_state.pop("page_context", None)
+                st.session_state.pop("book", None)
+                st.session_state.pop("picture", None)
+                st.rerun()
 
-    st.toggle("🌙 Dark mode", key="dark_mode")
-
-  
-    if tavily is None:
-        st.caption("Approved-source search is off (no Tavily key).")
-
-    st.caption("Powered by Groq AI")
+            if tavily is None:
+                st.caption("Approved-source search is off (no Tavily key).")
+            if gemini is None:
+                st.caption("Gemini is off (no key): books and pictures use the "
+                    "Groq fallback.")
+            st.caption("Powered by Groq AI")
 
 # ---------------- MAIN SCREEN ----------------
 
@@ -124,52 +166,231 @@ if not st.session_state.messages:
         unsafe_allow_html=True
     )
 
-# ---------------- ANALYZE A WEBSITE BOX ----------------
+    # Pushes the ＋ button down to sit just above the message box.
+    st.markdown('<div style="height: 36vh"></div>', unsafe_allow_html=True)
 
-with st.expander("🔗 Analyze a website"):
-    st.caption(
-        "Paste a link and MY AI will read the page and summarize it. "
-        "It first checks that the page is suitable for students. "
-        "You can also just paste a link in the chat."
-    )
-    website_url = st.text_input(
-        "Website address", key="analyze_url",
-        placeholder="https://example.com/article",
-        label_visibility="collapsed",
-    )
-    if st.button("Analyze this page"):
-        found = extract_urls(website_url)
-        if found:
-            st.session_state.pending_prompt = (
-                f"Please summarize this page and explain the main ideas: "
-                f"{found[0]}"
-            )
-            st.rerun()
-        else:
-            st.warning("Please paste a full web address starting with "
-                       "http:// or https://")
+active_book = st.session_state.get("book")
+if active_book:
+    if active_book.get("basis") == "about":
+        where = "from its description and reviews, not the full text"
+    elif active_book.get("source_name"):
+        where = f"free public-domain text from {active_book['source_name']}"
+    else:
+        where = (f"{active_book['kind'].upper()}, "
+                 f"{len(active_book['text']):,} characters")
+    st.info(f"📖 Talking about **{active_book['title']}** ({where}). "
+            "Ask anything about it, or remove it to chat normally.")
+    if st.button("Remove the book"):
+        st.session_state.pop("book", None)
+        st.rerun()
+
+active_picture = st.session_state.get("picture")
+if active_picture:
+    st.info(f"🖼️ Talking about your picture **{active_picture['name']}**. "
+            "Ask anything about it, or remove it to chat normally.")
+    if st.button("Remove the picture"):
+        st.session_state.pop("picture", None)
+        st.rerun()
+
+
+
+def show_pictures(pictures):
+    """Show the (up to three) pictures that go with an answer, with credits."""
+    if not pictures:
+        return
+    columns = st.columns(len(pictures))
+    for column, picture in zip(columns, pictures):
+        with column:
+            st.image(picture["data"])
+            st.caption(picture["caption"])
+
 
 # Display previous messages
 
 for message in st.session_state.messages:
 
     with st.chat_message(message["role"]):
+        if message.get("image"):
+            st.image(message["image"], width=260)
         st.markdown(message["content"])
+        show_pictures(message.get("pictures"))
+
+# ---------------- ＋ MENU (analyze a website or a book) ----------------
+
+# A small round ＋ button just above the message box, at its left corner.
+with st.container(key="plus_menu"):
+    with st.popover("＋", help="Analyze a website, a book or a picture"):
+        website_tab, book_tab, picture_tab = st.tabs(
+            ["🔗 Website", "📚 Book", "🖼️ Picture"])
+
+        with website_tab:
+            st.caption(
+                "Paste a link and MY AI will read the page and summarize it. "
+                "It first checks that the page is suitable for students. "
+                "You can also just paste a link in the chat."
+            )
+            website_url = st.text_input(
+                "Website address", key="analyze_url",
+                placeholder="https://example.com/article",
+                label_visibility="collapsed",
+            )
+            if st.button("Analyze this page"):
+                found = extract_urls(website_url)
+                if found:
+                    st.session_state.pending_prompt = (
+                        f"Please summarize this page and explain the main ideas: "
+                        f"{found[0]}"
+                    )
+                    st.rerun()
+                else:
+                    st.warning("Please paste a full web address starting with "
+                               "http:// or https://")
+
+        with book_tab:
+            st.caption(
+                "Upload a PDF, EPUB or Word (.docx) file, or paste the text, then ask "
+                "questions, or ask for a summary, themes, characters or comparisons. "
+                "MY AI first checks that the book is suitable for students."
+            )
+            if gemini is not None:
+                st.caption(
+                    "🔒 Book text is sent to Google Gemini (free version), and Google "
+                    "may use free-version content to improve its products. Only use "
+                    "books you are happy to share."
+                )
+            uploaded = st.file_uploader(
+                "Book file", type=["pdf", "epub", "docx", "txt"], key="book_file",
+                label_visibility="collapsed",
+            )
+            pasted = st.text_area("…or paste text here", key="book_text", height=100)
+            pasted_title = st.text_input("Title (optional)", key="book_title")
+
+            if st.button("Load this book"):
+                try:
+                    with st.spinner("Reading the book..."):
+                        if uploaded is not None:
+                            new_book = load_book(uploaded.name, uploaded.getvalue())
+                        elif pasted.strip():
+                            new_book = book_from_text(pasted, pasted_title)
+                        else:
+                            raise BookError("Upload a file or paste some text first.")
+                    with st.spinner("Checking the book is suitable for students..."):
+                        verdict = check_book_age_appropriate(client, new_book)
+                    if verdict == OK:
+                        st.session_state.book = new_book.as_state()
+                        st.session_state.pop("page_context", None)
+                        st.session_state.pop("picture", None)
+                        st.rerun()
+                    elif verdict == UNSUITABLE:
+                        st.session_state.pop("book", None)
+                        st.warning(REFUSAL_UNSUITABLE_BOOK)
+                    else:
+                        st.session_state.pop("book", None)
+                        st.warning(REFUSAL_UNCHECKED)
+                except BookError as error:
+                    st.warning(error.message)
+
+            st.markdown("**…or find a book by name**")
+            st.caption(
+                "MY AI looks for a free, legal copy (public-domain books on "
+                "Project Gutenberg or Internet Archive). If the book is still "
+                "under copyright, it uses the publisher's description and "
+                "reviews instead, and you can upload your own copy for a "
+                "deeper look."
+            )
+            find_title = st.text_input(
+                "Book name", key="find_book_title",
+                placeholder="Frankenstein by Mary Shelley",
+                label_visibility="collapsed",
+            )
+            if st.button("Find this book"):
+                if not find_title.strip():
+                    st.warning("Type the name of a book first.")
+                else:
+                    with st.spinner("Looking for the book and checking it is "
+                                    "suitable for students..."):
+                        found = find_and_load_book(client, tavily, find_title)
+                    if found.status == "ok":
+                        st.session_state.book = found.book.as_state()
+                        st.session_state.pop("page_context", None)
+                        st.session_state.pop("picture", None)
+                        st.session_state.book_intro_pending = True
+                        st.session_state.pending_prompt = (
+                            "Please give me a short overview of this book: "
+                            "what it is about and its main themes.")
+                        st.rerun()
+                    else:
+                        st.warning(found.message)
+
+        with picture_tab:
+            st.caption(
+                "Upload a PNG, JPG or WEBP picture (homework, a diagram, an "
+                "animal, a place...) and ask about it. MY AI first checks "
+                "that the picture is suitable for students."
+            )
+            if gemini is not None:
+                st.caption(
+                    "🔒 The picture is sent to Google Gemini (free version), and "
+                    "Google may use free-version content to improve its products. "
+                    "Only use pictures you are happy to share, and avoid pictures "
+                    "of people's faces."
+                )
+            picture_file = st.file_uploader(
+                "Picture file", type=["png", "jpg", "jpeg", "webp"],
+                key="picture_file", label_visibility="collapsed",
+            )
+            picture_question = st.text_input(
+                "What do you want to know about it?", key="picture_question",
+                placeholder="What is in this picture? (optional)",
+            )
+            if st.button("Ask about this picture"):
+                try:
+                    if picture_file is None:
+                        raise PictureError("Upload a picture first.")
+                    with st.spinner("Opening the picture..."):
+                        new_picture = prepare_picture(
+                            picture_file.name, picture_file.getvalue())
+                    with st.spinner("Checking the picture is suitable for "
+                                    "students..."):
+                        verdict = check_picture_age_appropriate(
+                            gemini, client, new_picture)
+                    if verdict == OK:
+                        st.session_state.picture = new_picture.as_state()
+                        st.session_state.pop("book", None)
+                        st.session_state.pop("page_context", None)
+                        st.session_state.pending_prompt = (
+                            picture_question.strip()
+                            or "What is in this picture? Please explain it simply.")
+                        st.rerun()
+                    elif verdict == UNSUITABLE:
+                        st.session_state.pop("picture", None)
+                        st.warning(REFUSAL_UNSUITABLE_PICTURE)
+                    else:
+                        st.session_state.pop("picture", None)
+                        st.warning(REFUSAL_UNCHECKED)
+                except PictureError as error:
+                    st.warning(error.message)
 
 # ---------------- USER INPUT ----------------
 
 prompt = st.chat_input("Message My Generative AI...")
 if not prompt:
-    # A request made with the "Analyze a website" box above.
+    # A request made with the ＋ menu (Website tab) above.
     prompt = st.session_state.pop("pending_prompt", None)
 
 if prompt:
 
-    st.session_state.messages.append(
-        {"role": "user", "content": prompt}
-    )
+    user_message = {"role": "user", "content": prompt}
+    # The picture is shown once, with the first question about it.
+    if (active_picture and not extract_urls(prompt)
+            and not active_picture.get("shown")):
+        user_message["image"] = active_picture["data"]
+        active_picture["shown"] = True
+    st.session_state.messages.append(user_message)
 
     with st.chat_message("user"):
+        if user_message.get("image"):
+            st.image(user_message["image"], width=260)
         st.markdown(prompt)
 
     with st.chat_message("assistant"):
@@ -177,6 +398,58 @@ if prompt:
         try:
             links = extract_urls(prompt)
             page_notes = None   # set when the student shared a new link
+            picture_candidates = []   # pictures found with the approved sources
+            book_intro = None   # "Found: ..." line shown before a found book's answer
+
+            # "Analyze the book Frankenstein": find a legal copy (or, for a
+            # book still under copyright, its description and reviews).
+            book_query = None if links else find_book_request(prompt)
+            if book_query:
+                with st.spinner("Looking for the book and checking it is "
+                                "suitable for students..."):
+                    found = find_and_load_book(client, tavily, book_query)
+                if found.status != "ok":
+                    st.markdown(found.message)
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": found.message})
+                    st.stop()
+                st.session_state.book = found.book.as_state()
+                st.session_state.pop("page_context", None)
+                active_book = st.session_state.book
+                book_intro = book_found_intro(active_book)
+            elif active_book and st.session_state.pop("book_intro_pending", False):
+                book_intro = book_found_intro(active_book)
+
+            if active_book and not links:
+                # A book is loaded: answer from it (Gemini, else Groq).
+                history = trim_history(st.session_state.messages[:-1])
+                pieces = stream_book_answer(
+                    active_book, prompt, history, gemini, client)
+                if book_intro:
+                    pieces = with_intro(book_intro, pieces)
+                answer = st.write_stream(pieces)
+                if not str(answer).strip():
+                    st.warning("I couldn't put an answer together that time. "
+                               "Please try asking again.")
+                    st.session_state.messages.pop()
+                else:
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": answer})
+                st.stop()
+
+            if active_picture and not links:
+                # A picture is loaded: answer about it (Gemini, else Groq).
+                history = trim_history(st.session_state.messages[:-1])
+                answer = st.write_stream(stream_picture_answer(
+                    active_picture, prompt, history, gemini, client))
+                if not str(answer).strip():
+                    st.warning("I couldn't put an answer together that time. "
+                               "Please try asking again.")
+                    st.session_state.messages.pop()
+                else:
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": answer})
+                st.stop()
 
             if links:
                 # A link was shared: read the page and check it is suitable
@@ -197,7 +470,8 @@ if prompt:
                 with st.spinner("Searching approved sources..."):
                     # Never raises: a Tavily error or empty result just means
                     # no approved sources, so the model uses general knowledge.
-                    retrieved_matches = search_approved_websites(tavily, prompt)
+                    retrieved_matches, picture_candidates = (
+                        search_approved_with_images(tavily, prompt))
 
             system_message = build_system_message(
                 retrieved_matches, page=st.session_state.get("page_context")
@@ -221,9 +495,16 @@ if prompt:
                 )
                 st.session_state.messages.pop()
             else:
-                st.session_state.messages.append(
-                    {"role": "assistant", "content": answer}
-                )
+                reply = {"role": "assistant", "content": answer}
+                # Where a picture helps, show one to three of them under the
+                # answer (from approved sources, each one age-checked).
+                if picture_candidates and not links:
+                    with st.spinner("Looking for a helpful picture..."):
+                        reply["pictures"] = get_answer_pictures(
+                            client, gemini, prompt, str(answer),
+                            picture_candidates)
+                    show_pictures(reply["pictures"])
+                st.session_state.messages.append(reply)
 
         except Exception as e:
             st.error(f"Something went wrong: {e}")

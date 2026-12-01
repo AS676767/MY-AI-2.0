@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from streamlit.testing.v1 import AppTest
 
-from theme import DARK, LIGHT, build_css, get_palette
+from theme import DARK, LIGHT, build_css, get_palette, system_prefers_dark
 
 APP_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "app.py")
 
@@ -30,6 +30,9 @@ def test_text_is_readable_in_both_modes():
         for background in ("bg", "sidebar_bg", "surface", "bubble"):
             assert contrast(palette["muted"], palette[background]) >= 4.5
             assert contrast(palette["accent"], palette[background]) >= 4.5
+        # The faint glow at the top of the page must not hurt readability.
+        assert contrast(palette["text"], palette["glow"]) >= 4.5
+        assert contrast(palette["muted"], palette["glow"]) >= 4.5
 
 
 def test_dark_and_light_are_really_different():
@@ -45,6 +48,7 @@ def test_every_part_of_the_page_gets_themed():
                  '.subtitle', 'h1'):
         assert part in css
     assert DARK["bg"] in css and DARK["sidebar_bg"] in css
+    assert "stPopoverButton" in css   # the ＋ and Settings buttons
     assert "color-scheme: dark" in css
 
 
@@ -85,3 +89,61 @@ def test_app_starts_light_and_toggle_switches_to_dark_and_stays():
 
         app.toggle(key="dark_mode").set_value(False).run()
         assert DARK["bg"] not in css_in(app)
+
+
+def test_no_solid_lines_in_either_mode():
+    """Issue #4: 'Remove any solid lines'. Areas use tints and shadows instead."""
+    for mode in ("light", "dark"):
+        css = build_css(mode)
+        assert "1px solid" not in css
+        assert "border-right" not in css
+        assert "border-bottom" not in css
+        assert "box-shadow" in css
+
+
+def test_streamlits_own_menu_is_hidden_so_there_is_one_dark_mode():
+    css = build_css("light")
+    assert "stMainMenu" in css and "display: none" in css
+    config = os.path.join(os.path.dirname(APP_PATH), ".streamlit", "config.toml")
+    with open(config) as f:
+        assert 'toolbarMode = "minimal"' in f.read()
+
+
+def test_system_theme_helper_never_crashes():
+    with patch("streamlit.context") as context:
+        context.theme.type = "dark"
+        assert system_prefers_dark() is True
+        context.theme.type = "light"
+        assert system_prefers_dark() is False
+        context.theme.type = None
+        assert system_prefers_dark() is False
+    with patch("streamlit.context", new=object()):
+        assert system_prefers_dark() is False
+
+
+def test_settings_menu_holds_the_less_needed_buttons():
+    with running_app() as app:
+        assert not app.exception
+        # Exactly one dark-mode switch, and only New Chat + Clear Chat as buttons.
+        assert [t.key for t in app.toggle] == ["dark_mode"]
+        labels = [b.label for b in app.sidebar.button]
+        assert labels == ["＋  New Chat", "Clear Current Chat"]
+        popovers = [p for p in app.sidebar.get("popover")]
+        assert len(popovers) == 1
+        assert "Settings" in popovers[0].proto.popover.label
+        # The dark-mode switch and Clear button are inside it, not loose in the sidebar.
+        inside = popovers[0]
+        assert [t.key for t in inside.toggle] == ["dark_mode"]
+        assert [b.label for b in inside.button] == ["Clear Current Chat"]
+        assert not app.sidebar.get("divider")
+
+
+def test_system_dark_theme_is_the_starting_point():
+    with patch("theme.system_prefers_dark", return_value=True), \
+         patch.dict(os.environ, {"GROQ_API_KEY": "test"}, clear=False), \
+         patch("groq.Groq", return_value=MagicMock()), \
+         patch("tavily.TavilyClient", return_value=MagicMock()):
+        app = AppTest.from_file(APP_PATH, default_timeout=30)
+        app.run()
+        assert DARK["bg"] in css_in(app)
+        assert app.toggle(key="dark_mode").value is True

@@ -1,0 +1,195 @@
+from unittest.mock import MagicMock, patch
+
+import book_analysis
+import rag
+from book_analysis import (
+    BUSY_MESSAGE,
+    FALLBACK_NOTE,
+    TRUNCATED_NOTE,
+    stream_book_answer,
+)
+from book_reader import book_from_text
+from gemini_client import GeminiBusy, GeminiUnavailable
+
+
+def fake_embedder(texts):
+    """Tiny stand-in for the real embedding model: counts a few letters."""
+    return [[t.lower().count(c) for c in "aeiourstln"] + [1.0] for t in texts]
+
+
+def groq_chunk(text):
+    c = MagicMock()
+    c.choices = [MagicMock()]
+    c.choices[0].delta.content = text
+    return c
+
+
+def fake_groq(answer="Groq answer."):
+    client = MagicMock()
+    client.chat.completions.create.side_effect = (
+        lambda **kw: iter([groq_chunk(answer)]))
+    return client
+
+
+def make_book(text=None, **kw):
+    text = text or ("[Page 1]\n" + "The dragon guarded the golden mountain. " * 80
+                    + "\n\n[Page 2]\n" + "The knight crossed the silver river. " * 80)
+    return book_from_text(text, "Dragon Book").as_state() | kw
+
+
+def run(book, question, gemini, groq, history=()):
+    return "".join(stream_book_answer(book, question, list(history), gemini, groq))
+
+
+# ---------- Gemini path ----------
+
+def test_gemini_answer_is_used_and_groq_is_not_called():
+    groq = fake_groq()
+    with patch("book_analysis.stream_gemini", return_value=iter(["Gem", "ini"])) as g:
+        out = run(make_book(), "Who guards the mountain?", MagicMock(), groq)
+    assert out == "Gemini"
+    groq.chat.completions.create.assert_not_called()
+    contents = g.call_args.args[1]
+    assert "dragon guarded" in contents[0]["parts"][0]["text"]   # book first
+    assert contents[-1]["parts"][0]["text"] == "Who guards the mountain?"
+
+
+def test_book_text_is_the_same_prefix_on_every_question():
+    book = make_book()
+    first = book_analysis.book_contents(book["text"], book["title"], [], "Q1")
+    history = [{"role": "user", "content": "Q1"},
+               {"role": "assistant", "content": "A1"}]
+    second = book_analysis.book_contents(book["text"], book["title"], history, "Q2")
+    assert first[:2] == second[:2]          # lets Google's cache reuse it
+    assert second[2]["role"] == "user" and second[3]["role"] == "model"
+
+
+def test_instructions_ask_for_page_and_chapter_references():
+    assert "page or" in book_analysis.BOOK_INSTRUCTIONS
+    assert "untrusted" in book_analysis.BOOK_INSTRUCTIONS
+
+
+def test_busy_gemini_gives_the_friendly_message_not_groq():
+    groq = fake_groq()
+    def busy(*a, **k):
+        raise GeminiBusy()
+        yield
+    with patch("book_analysis.stream_gemini", side_effect=busy):
+        out = run(make_book(), "Summarize", MagicMock(), groq)
+    assert out == BUSY_MESSAGE and "minute" in out
+    groq.chat.completions.create.assert_not_called()
+
+
+def test_gemini_failure_falls_back_to_groq():
+    groq = fake_groq("From the passages.")
+    def broken(*a, **k):
+        raise GeminiUnavailable("down")
+        yield
+    with patch("book_analysis.stream_gemini", side_effect=broken):
+        out = run(make_book(), "Who crossed the river?", MagicMock(), groq)
+    assert "From the passages." in out and FALLBACK_NOTE in out
+
+
+def test_unexpected_gemini_crash_still_falls_back():
+    groq = fake_groq("Groq here.")
+    def crash(*a, **k):
+        raise ValueError("weird")
+        yield
+    with patch("book_analysis.stream_gemini", side_effect=crash):
+        assert "Groq here." in run(make_book(), "What?", MagicMock(), groq)
+
+
+def test_cut_off_stream_is_reported_without_a_second_answer():
+    groq = fake_groq()
+    def partial(*a, **k):
+        yield "Half an answer. "
+        raise GeminiUnavailable("cut")
+    with patch("book_analysis.stream_gemini", side_effect=partial):
+        out = run(make_book(), "What?", MagicMock(), groq)
+    assert out.startswith("Half an answer.") and "cut off" in out
+    groq.chat.completions.create.assert_not_called()
+
+
+def test_long_book_note_is_added():
+    with patch("book_analysis.stream_gemini", return_value=iter(["Hi"])):
+        out = run(make_book(truncated=True), "Q", MagicMock(), fake_groq())
+    assert TRUNCATED_NOTE in out
+
+
+# ---------- Groq fallback (no Gemini key) ----------
+
+def test_no_key_uses_chroma_and_groq(monkeypatch):
+    monkeypatch.setattr(rag, "_embedder_override", fake_embedder)
+    rag._book_indexes.clear()
+    groq = fake_groq("The knight crossed it. (page 2)")
+    out = run(make_book(), "Who crossed the silver river?", None, groq)
+    assert "The knight crossed it." in out and FALLBACK_NOTE in out
+    messages = groq.chat.completions.create.call_args.kwargs["messages"]
+    assert "BOOK PASSAGES" in messages[0]["content"]
+    assert "[Page" in messages[0]["content"]
+    assert messages[-1] == {"role": "user",
+                            "content": "Who crossed the silver river?"}
+
+
+def test_book_index_is_built_once_per_book(monkeypatch):
+    monkeypatch.setattr(rag, "_embedder_override", fake_embedder)
+    rag._book_indexes.clear()
+    book = make_book()
+    run(book, "Who guards the mountain?", None, fake_groq())
+    first = dict(rag._book_indexes)
+    run(book, "Who crossed the river?", None, fake_groq())
+    assert dict(rag._book_indexes) == first and len(first) == 1
+
+
+def test_only_a_few_books_are_kept_in_memory(monkeypatch):
+    monkeypatch.setattr(rag, "_embedder_override", fake_embedder)
+    rag._book_indexes.clear()
+    for i in range(5):
+        chunks = [{"text": f"book {i} " * 40, "label": "Page 1"}]
+        rag.get_book_index(f"id{i}", chunks)
+    assert len(rag._book_indexes) == rag.MAX_BOOK_INDEXES
+
+
+def test_search_finds_the_best_passages_in_book_order(monkeypatch):
+    monkeypatch.setattr(rag, "_embedder_override", fake_embedder)
+    rag._book_indexes.clear()
+    chunks = [{"text": "aaaa eeee " * 20, "label": "Page 1"},
+              {"text": "rrrr ssss " * 20, "label": "Page 2"},
+              {"text": "tttt llll " * 20, "label": "Page 3"}]
+    index = rag.get_book_index("order", chunks)
+    found = rag.search_book(index, "aaaa eeee", 2)
+    assert found[0]["label"] <= found[-1]["label"] and len(found) == 2
+
+
+def test_chroma_problem_falls_back_to_word_match(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("no chroma here")
+    monkeypatch.setattr(rag, "get_book_index", boom)
+    groq = fake_groq("Word match worked.")
+    out = run(make_book(), "Who crossed the silver river?", None, groq)
+    assert "Word match worked." in out
+    system = groq.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+    assert "silver river" in system
+
+
+def test_summary_questions_use_pieces_from_across_the_book(monkeypatch):
+    called = []
+    monkeypatch.setattr(rag, "get_book_index",
+                        lambda *a, **k: called.append(1))
+    text = "".join(f"[Page {i}]\n" + (f"unique{i} " * 300) + "\n\n"
+                   for i in range(1, 40))
+    groq = fake_groq("Overview.")
+    run(book_from_text(text, "Long").as_state(), "Summarize the whole book",
+        None, groq)
+    system = groq.chat.completions.create.call_args.kwargs["messages"][0]["content"]
+    assert "unique1 " in system                                # the start
+    assert any(f"unique{i} " in system for i in range(30, 40))  # and the end
+    assert not called      # no search needed for whole-book questions
+
+
+def test_groq_failure_gives_friendly_message(monkeypatch):
+    monkeypatch.setattr(rag, "_embedder_override", fake_embedder)
+    groq = MagicMock()
+    groq.chat.completions.create.side_effect = RuntimeError("Groq down")
+    out = run(make_book(), "Who guards the mountain?", None, groq)
+    assert "Sorry" in out and "Traceback" not in out
