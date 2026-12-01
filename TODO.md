@@ -22,7 +22,7 @@ Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then G
 
 ## Gaurav's other GitHub issues (oldest first)
 
-- [ ] **Settings tab.** Remove most of the unnecessary buttons from the sidebar and put them in a Settings tab. (Gaurav's issue text: "Remove Most of the unnecessary buttons and put them with the settings tab".) Interpretation: keep "New Chat" and the recent-conversations list visible; move Clear Current Chat, the dark-mode switch and status notes into a collapsible "⚙️ Settings" section in the sidebar. (#4)
+- [ ] **URGENT: Add new buttons to organize all the other ones.** (Gaurav's issue text: "Edit buttons like the Analyze website one and put it into a new button that is a plus and make it the left corner of the chat. Also create a settings button and put all the unnecessary buttons in there (Like the Dark Mode) Also there are two dark modes please fix that.") Part 1 DONE (small round ＋ button above the message box, opening a menu with Website and Book tabs). Still to do: (2) a Settings button that holds the less-needed buttons (Clear Current Chat, the dark-mode switch, status notes), keeping New Chat and the recent-conversations list visible; (3) the "two dark modes" problem: most likely Streamlit's own Settings → Theme (in its ⋮ menu) next to the app's 🌙 Dark mode switch, so check `theme.py`/`.streamlit/config.toml` and make only one control matter or keep them in step. (#4)
 
 ## Other fixes and polish
 

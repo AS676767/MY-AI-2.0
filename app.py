@@ -139,75 +139,8 @@ if not st.session_state.messages:
         unsafe_allow_html=True
     )
 
-# ---------------- ANALYZE A WEBSITE BOX ----------------
-
-with st.expander("🔗 Analyze a website"):
-    st.caption(
-        "Paste a link and MY AI will read the page and summarize it. "
-        "It first checks that the page is suitable for students. "
-        "You can also just paste a link in the chat."
-    )
-    website_url = st.text_input(
-        "Website address", key="analyze_url",
-        placeholder="https://example.com/article",
-        label_visibility="collapsed",
-    )
-    if st.button("Analyze this page"):
-        found = extract_urls(website_url)
-        if found:
-            st.session_state.pending_prompt = (
-                f"Please summarize this page and explain the main ideas: "
-                f"{found[0]}"
-            )
-            st.rerun()
-        else:
-            st.warning("Please paste a full web address starting with "
-                       "http:// or https://")
-
-# ---------------- ANALYZE A BOOK BOX ----------------
-
-with st.expander("📚 Analyze a book"):
-    st.caption(
-        "Upload a PDF, EPUB or Word (.docx) file, or paste the text, then ask "
-        "questions, or ask for a summary, themes, characters or comparisons. "
-        "MY AI first checks that the book is suitable for students."
-    )
-    if gemini is not None:
-        st.caption(
-            "🔒 Book text is sent to Google Gemini (free version), and Google "
-            "may use free-version content to improve its products. Only use "
-            "books you are happy to share."
-        )
-    uploaded = st.file_uploader(
-        "Book file", type=["pdf", "epub", "docx", "txt"], key="book_file",
-        label_visibility="collapsed",
-    )
-    pasted = st.text_area("…or paste text here", key="book_text", height=100)
-    pasted_title = st.text_input("Title (optional)", key="book_title")
-
-    if st.button("Load this book"):
-        try:
-            with st.spinner("Reading the book..."):
-                if uploaded is not None:
-                    new_book = load_book(uploaded.name, uploaded.getvalue())
-                elif pasted.strip():
-                    new_book = book_from_text(pasted, pasted_title)
-                else:
-                    raise BookError("Upload a file or paste some text first.")
-            with st.spinner("Checking the book is suitable for students..."):
-                verdict = check_book_age_appropriate(client, new_book)
-            if verdict == OK:
-                st.session_state.book = new_book.as_state()
-                st.session_state.pop("page_context", None)
-                st.rerun()
-            elif verdict == UNSUITABLE:
-                st.session_state.pop("book", None)
-                st.warning(REFUSAL_UNSUITABLE_BOOK)
-            else:
-                st.session_state.pop("book", None)
-                st.warning(REFUSAL_UNCHECKED)
-        except BookError as error:
-            st.warning(error.message)
+    # Pushes the ＋ button down to sit just above the message box.
+    st.markdown('<div style="height: 36vh"></div>', unsafe_allow_html=True)
 
 active_book = st.session_state.get("book")
 if active_book:
@@ -226,11 +159,84 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
+# ---------------- ＋ MENU (analyze a website or a book) ----------------
+
+# A small round ＋ button just above the message box, at its left corner.
+with st.container(key="plus_menu"):
+    with st.popover("＋", help="Analyze a website or a book"):
+        website_tab, book_tab = st.tabs(["🔗 Website", "📚 Book"])
+
+        with website_tab:
+            st.caption(
+                "Paste a link and MY AI will read the page and summarize it. "
+                "It first checks that the page is suitable for students. "
+                "You can also just paste a link in the chat."
+            )
+            website_url = st.text_input(
+                "Website address", key="analyze_url",
+                placeholder="https://example.com/article",
+                label_visibility="collapsed",
+            )
+            if st.button("Analyze this page"):
+                found = extract_urls(website_url)
+                if found:
+                    st.session_state.pending_prompt = (
+                        f"Please summarize this page and explain the main ideas: "
+                        f"{found[0]}"
+                    )
+                    st.rerun()
+                else:
+                    st.warning("Please paste a full web address starting with "
+                               "http:// or https://")
+
+        with book_tab:
+            st.caption(
+                "Upload a PDF, EPUB or Word (.docx) file, or paste the text, then ask "
+                "questions, or ask for a summary, themes, characters or comparisons. "
+                "MY AI first checks that the book is suitable for students."
+            )
+            if gemini is not None:
+                st.caption(
+                    "🔒 Book text is sent to Google Gemini (free version), and Google "
+                    "may use free-version content to improve its products. Only use "
+                    "books you are happy to share."
+                )
+            uploaded = st.file_uploader(
+                "Book file", type=["pdf", "epub", "docx", "txt"], key="book_file",
+                label_visibility="collapsed",
+            )
+            pasted = st.text_area("…or paste text here", key="book_text", height=100)
+            pasted_title = st.text_input("Title (optional)", key="book_title")
+
+            if st.button("Load this book"):
+                try:
+                    with st.spinner("Reading the book..."):
+                        if uploaded is not None:
+                            new_book = load_book(uploaded.name, uploaded.getvalue())
+                        elif pasted.strip():
+                            new_book = book_from_text(pasted, pasted_title)
+                        else:
+                            raise BookError("Upload a file or paste some text first.")
+                    with st.spinner("Checking the book is suitable for students..."):
+                        verdict = check_book_age_appropriate(client, new_book)
+                    if verdict == OK:
+                        st.session_state.book = new_book.as_state()
+                        st.session_state.pop("page_context", None)
+                        st.rerun()
+                    elif verdict == UNSUITABLE:
+                        st.session_state.pop("book", None)
+                        st.warning(REFUSAL_UNSUITABLE_BOOK)
+                    else:
+                        st.session_state.pop("book", None)
+                        st.warning(REFUSAL_UNCHECKED)
+                except BookError as error:
+                    st.warning(error.message)
+
 # ---------------- USER INPUT ----------------
 
 prompt = st.chat_input("Message My Generative AI...")
 if not prompt:
-    # A request made with the "Analyze a website" box above.
+    # A request made with the ＋ menu (Website tab) above.
     prompt = st.session_state.pop("pending_prompt", None)
 
 if prompt:

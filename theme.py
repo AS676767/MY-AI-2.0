@@ -181,6 +181,44 @@ def build_css(mode):
         color: inherit !important;
     }}
 
+    /* The small round ＋ button (website and book menu) above the message box */
+    .st-key-plus_menu {{
+        position: sticky;
+        bottom: 5.2rem;
+        z-index: 50;
+        width: fit-content;
+    }}
+
+    .st-key-plus_menu button {{
+        width: 2.4rem;
+        height: 2.4rem;
+        min-height: 0;
+        padding: 0;
+        border-radius: 50%;
+        font-size: 1.4rem;
+        line-height: 1;
+    }}
+
+    [data-testid="stPopoverBody"] {{
+        background-color: {c["surface"]} !important;
+        border: 1px solid {c["border"]} !important;
+        color: {c["text"]} !important;
+    }}
+
+    [data-testid="stPopoverBody"] p,
+    [data-testid="stPopoverBody"] label,
+    [data-testid="stPopoverBody"] [data-baseweb="tab"] {{
+        color: {c["text"]} !important;
+    }}
+
+    [data-testid="stPopoverBody"] input,
+    [data-testid="stPopoverBody"] textarea,
+    [data-testid="stFileUploaderDropzone"] {{
+        background-color: {c["bg"]} !important;
+        color: {c["text"]} !important;
+        border-color: {c["border"]} !important;
+    }}
+
     /* Code and notices */
     .stApp code, .stApp pre {{
         background-color: {c["code_bg"]} !important;
