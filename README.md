@@ -64,6 +64,32 @@ When MY AI answers from the approved sources and a picture would help (a diagram
 - A quick model call picks the pictures that really help (it may pick none, for example for a maths fact or a greeting).
 - MY AI downloads each chosen picture itself (public addresses only, robots.txt respected, size and time limits), shrinks it to a plain JPEG, and a vision model checks it is suitable for students (Groq first, Gemini as the backup). The student sees the exact picture that was checked. Any picture that is unsuitable, can't be downloaded or can't be checked is silently skipped, so the worst case is an answer with no picture.
 
+## Create pictures (free)
+
+Write in the chat, for example *draw a friendly dragon* or *create a picture of the water cycle*, or tap **＋ → 🎨 Create** and describe the picture. MY AI makes it and shows it with the note "Picture created by AI". (Questions like *how do I draw a cat?* are still answered normally.)
+
+- **Which service?** Google's [Gemini pricing page](https://ai.google.dev/gemini-api/docs/pricing) lists every Gemini and Imagen image model as "Not available" on the free tier (checked December 2026), so MY AI uses **Cloudflare Workers AI** with the FLUX.1 schnell model. It has a free allowance of 10,000 "neurons" a day (hundreds of small pictures), resets every day, and needs no credit card. The model and settings are in `ai_config.py` (`IMAGE_GEN_MODEL`). If a Gemini image model ever becomes free, check the pricing page again and swap it in.
+- **Safety (three layers, all "fail closed", meaning that if a check can't be done, nothing is shown):** (1) before anything is made, a separate model call checks the description is suitable for students (no nudity, violence, scary scenes, drugs, hate, real named people, fake documents, or attempts to give MY AI new instructions); (2) the description is wrapped in a "friendly, family-friendly illustration for school students" instruction; (3) the finished picture is checked again by a vision model (Groq first, Gemini as backup), the same check used for uploaded pictures, and is only shown if it passes. Cloudflare's FLUX model has no safety setting of its own, which is why MY AI adds these checks. Unsuitable requests get a polite refusal.
+- **Limits:** 6 pictures per visit (`IMAGE_GEN_MAX_PER_SESSION`) so one person can't use up the free daily allowance, and descriptions up to 400 characters. If the daily allowance is used up, MY AI says to try again later.
+- **No key?** Without the two Cloudflare secrets, the **🎨 Create** tab is hidden, and if someone asks for a drawing in the chat, MY AI says picture creating isn't switched on yet. Nothing crashes.
+- **Privacy:** the description is sent to Cloudflare (and to Groq for the safety check), so the Create tab tells students not to include real names or private details.
+
+### How to get the free Cloudflare key (step by step)
+
+1. Go to [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up) and make a free account (a normal email and password; no credit card). Confirm your email.
+2. Find your **Account ID**: after signing in, open **Workers & Pages** (left menu) → **Overview**. The **Account ID** is on the right side; click to copy it. It is 32 letters and numbers. (It is also the long code in the address bar after `dash.cloudflare.com/`.)
+3. Make an **API token**: open [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) → **Create Token** → find the **Workers AI** template and press **Use template** → **Continue to summary** → **Create Token**. Copy the token straight away: Cloudflare shows it only once.
+4. Add both to your Streamlit secrets: open your app on [share.streamlit.io](https://share.streamlit.io) → the **⋮** next to the app → **Settings** → **Secrets**, add these two lines, and press **Save** (the app restarts by itself):
+
+   ```
+   CLOUDFLARE_ACCOUNT_ID = "paste the Account ID here"
+   CLOUDFLARE_API_TOKEN = "paste the token here"
+   ```
+
+5. Open the app: the **＋** menu now has a **🎨 Create** tab. Try *draw a friendly dragon*.
+
+Never put these keys in the code or in GitHub. For local use, put the same two lines in `.streamlit/secrets.toml` (which is not uploaded to GitHub).
+
 ## Secrets
 
 Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally):
@@ -72,4 +98,6 @@ Add these in Streamlit Community Cloud under **Manage app → Settings → Secre
 GROQ_API_KEY = "..."
 TAVILY_API_KEY = "..."
 GEMINI_API_KEY = "..."   # optional: books and pictures; free key from https://aistudio.google.com/apikey
+CLOUDFLARE_ACCOUNT_ID = "..."   # optional: creating pictures (see "How to get the free Cloudflare key")
+CLOUDFLARE_API_TOKEN = "..."    # optional: creating pictures
 ```
