@@ -3,6 +3,7 @@ import streamlit as st
 import os
 from groq import Groq
 from tavily import TavilyClient
+from ai_config import IMAGE_GEN_MAX_PER_SESSION, IMAGE_GEN_MAX_REQUEST_CHARS
 from answer_images import get_answer_pictures
 from chat_logic import (
     build_system_message,
@@ -24,6 +25,14 @@ from book_reader import (
     load_book,
 )
 from gemini_client import make_client as make_gemini_client
+from picture_maker import (
+    CAPTION as CREATED_PICTURE_CAPTION,
+    LIMIT_MESSAGE as PICTURE_LIMIT_MESSAGE,
+    OFF_MESSAGE as PICTURE_MAKER_OFF_MESSAGE,
+    create_picture,
+    find_picture_request,
+    is_configured as picture_maker_configured,
+)
 from safety import (
     OK,
     REFUSAL_UNCHECKED,
@@ -91,6 +100,13 @@ client = Groq(api_key=api_key)
 # key, or if Gemini fails, MY AI falls back to Groq.
 gemini = make_gemini_client(get_secret("GEMINI_API_KEY"))
 
+# Creating pictures is optional too. It needs a free Cloudflare account ID and
+# API token (see the README). Without them the feature is hidden.
+cloudflare_account_id = get_secret("CLOUDFLARE_ACCOUNT_ID")
+cloudflare_api_token = get_secret("CLOUDFLARE_API_TOKEN")
+picture_maker_ready = picture_maker_configured(
+    cloudflare_account_id, cloudflare_api_token)
+
 # Tavily is optional: without it, MY AI answers simple questions
 # from general knowledge instead of stopping.
 tavily_api_key = get_secret("TAVILY_API_KEY")
@@ -149,6 +165,8 @@ with st.sidebar:
             if gemini is None:
                 st.caption("Gemini is off (no key): books and pictures use the "
                     "Groq fallback.")
+            if not picture_maker_ready:
+                st.caption("Creating pictures is off (no Cloudflare key).")
             st.caption("Powered by Groq AI")
 
 # ---------------- MAIN SCREEN ----------------
@@ -219,9 +237,13 @@ for message in st.session_state.messages:
 
 # A small round ＋ button just above the message box, at its left corner.
 with st.container(key="plus_menu"):
-    with st.popover("＋", help="Analyze a website, a book or a picture"):
-        website_tab, book_tab, picture_tab = st.tabs(
-            ["🔗 Website", "📚 Book", "🖼️ Picture"])
+    with st.popover("＋", help="Analyze a website, a book or a picture"
+                    + (", or create a picture" if picture_maker_ready else "")):
+        tab_names = ["🔗 Website", "📚 Book", "🖼️ Picture"]
+        if picture_maker_ready:
+            tab_names.append("🎨 Create")
+        tabs = st.tabs(tab_names)
+        website_tab, book_tab, picture_tab = tabs[:3]
 
         with website_tab:
             st.caption(
@@ -371,6 +393,32 @@ with st.container(key="plus_menu"):
                 except PictureError as error:
                     st.warning(error.message)
 
+        if picture_maker_ready:
+            with tabs[3]:
+                st.caption(
+                    "Describe a picture and MY AI will create it. It first "
+                    "checks that your idea is suitable for students, and checks "
+                    "the finished picture too."
+                )
+                st.caption(
+                    "🔒 Your description is sent to Cloudflare to draw the "
+                    "picture. Don't include real names or private details. "
+                    "You can also just write in the chat: *draw a friendly "
+                    "dragon*."
+                )
+                create_text = st.text_input(
+                    "What should the picture show?", key="create_text",
+                    placeholder="A friendly dragon reading a book",
+                    max_chars=IMAGE_GEN_MAX_REQUEST_CHARS,
+                )
+                if st.button("Create this picture"):
+                    if create_text.strip():
+                        st.session_state.pending_prompt = (
+                            f"Create a picture of {create_text.strip()}")
+                        st.rerun()
+                    else:
+                        st.warning("Describe the picture first.")
+
 # ---------------- USER INPUT ----------------
 
 prompt = st.chat_input("Message My Generative AI...")
@@ -400,6 +448,36 @@ if prompt:
             page_notes = None   # set when the student shared a new link
             picture_candidates = []   # pictures found with the approved sources
             book_intro = None   # "Found: ..." line shown before a found book's answer
+
+            # "Draw a friendly dragon": check the idea, make the picture,
+            # check the picture. (Not when the message holds a link.)
+            create_request = None if links else find_picture_request(prompt)
+            if create_request:
+                reply = {"role": "assistant", "content": ""}
+                if not picture_maker_ready:
+                    reply["content"] = PICTURE_MAKER_OFF_MESSAGE
+                elif (st.session_state.get("pictures_created", 0)
+                        >= IMAGE_GEN_MAX_PER_SESSION):
+                    reply["content"] = PICTURE_LIMIT_MESSAGE
+                else:
+                    with st.spinner("Checking your idea and creating the "
+                                    "picture..."):
+                        made = create_picture(
+                            client, gemini, create_request,
+                            cloudflare_account_id, cloudflare_api_token)
+                    if made.generated:
+                        st.session_state.pictures_created = (
+                            st.session_state.get("pictures_created", 0) + 1)
+                    reply["content"] = made.message
+                    if made.picture is not None:
+                        reply["pictures"] = [{
+                            "data": made.picture.data,
+                            "caption": CREATED_PICTURE_CAPTION,
+                        }]
+                st.markdown(reply["content"])
+                show_pictures(reply.get("pictures"))
+                st.session_state.messages.append(reply)
+                st.stop()
 
             # "Analyze the book Frankenstein": find a legal copy (or, for a
             # book still under copyright, its description and reviews).

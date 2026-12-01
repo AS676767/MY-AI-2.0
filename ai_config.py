@@ -30,3 +30,17 @@ GROQ_VISION_MODELS = [
 
 GEMINI_TIMEOUT_SECONDS = 90
 GEMINI_MAX_OUTPUT_TOKENS = 8000
+
+# ---- Creating pictures (P10) ----
+# Google's pricing page (checked December 2026) lists every Gemini and Imagen
+# image-generation model as "Not available" on the free tier, so pictures are
+# made with Cloudflare Workers AI instead: it has a free allowance of 10,000
+# "neurons" a day (enough for hundreds of small pictures) and needs no card.
+# Re-check https://ai.google.dev/gemini-api/docs/pricing now and then: if a
+# Gemini image model ever becomes free, it can replace this.
+IMAGE_GEN_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+IMAGE_GEN_STEPS = 4               # 1-8; more steps = nicer but slower and costs more
+IMAGE_GEN_TIMEOUT_SECONDS = 60
+IMAGE_GEN_MAX_REQUEST_CHARS = 400   # longest description a student can send
+# Keeps the free daily allowance from being used up by one visitor.
+IMAGE_GEN_MAX_PER_SESSION = 6
