@@ -8,3 +8,7 @@ chromadb
 sentence-transformers
 lxml_html_clean
 tavily-python
+google-genai
+pypdf
+ebooklib
+python-docx

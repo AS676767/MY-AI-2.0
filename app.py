@@ -9,6 +9,15 @@ from chat_logic import (
     stream_answer,
     trim_history,
 )
+from book_analysis import stream_book_answer
+from book_reader import (
+    BookError,
+    book_from_text,
+    check_book_age_appropriate,
+    load_book,
+)
+from gemini_client import make_client as make_gemini_client
+from safety import OK, REFUSAL_UNCHECKED, REFUSAL_UNSUITABLE_BOOK, UNSUITABLE
 from theme import build_css
 from web_reader import (
     extract_urls,
@@ -54,6 +63,10 @@ if not api_key:
 
 client = Groq(api_key=api_key)
 
+# Gemini is optional: it powers book analysis (and later, pictures). Without a
+# key, or if Gemini fails, MY AI falls back to Groq.
+gemini = make_gemini_client(get_secret("GEMINI_API_KEY"))
+
 # Tavily is optional: without it, MY AI answers simple questions
 # from general knowledge instead of stopping.
 tavily_api_key = get_secret("TAVILY_API_KEY")
@@ -82,6 +95,7 @@ with st.sidebar:
             )
         st.session_state.messages = []
         st.session_state.pop("page_context", None)
+        st.session_state.pop("book", None)
         st.rerun()
 
     st.markdown("### Recent conversations")
@@ -99,6 +113,7 @@ with st.sidebar:
     if st.button("Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
         st.session_state.pop("page_context", None)
+        st.session_state.pop("book", None)
         st.rerun()
 
     st.toggle("🌙 Dark mode", key="dark_mode")
@@ -149,6 +164,61 @@ with st.expander("🔗 Analyze a website"):
             st.warning("Please paste a full web address starting with "
                        "http:// or https://")
 
+# ---------------- ANALYZE A BOOK BOX ----------------
+
+with st.expander("📚 Analyze a book"):
+    st.caption(
+        "Upload a PDF, EPUB or Word (.docx) file, or paste the text, then ask "
+        "questions, or ask for a summary, themes, characters or comparisons. "
+        "MY AI first checks that the book is suitable for students."
+    )
+    if gemini is not None:
+        st.caption(
+            "🔒 Book text is sent to Google Gemini (free version), and Google "
+            "may use free-version content to improve its products. Only use "
+            "books you are happy to share."
+        )
+    uploaded = st.file_uploader(
+        "Book file", type=["pdf", "epub", "docx", "txt"], key="book_file",
+        label_visibility="collapsed",
+    )
+    pasted = st.text_area("…or paste text here", key="book_text", height=100)
+    pasted_title = st.text_input("Title (optional)", key="book_title")
+
+    if st.button("Load this book"):
+        try:
+            with st.spinner("Reading the book..."):
+                if uploaded is not None:
+                    new_book = load_book(uploaded.name, uploaded.getvalue())
+                elif pasted.strip():
+                    new_book = book_from_text(pasted, pasted_title)
+                else:
+                    raise BookError("Upload a file or paste some text first.")
+            with st.spinner("Checking the book is suitable for students..."):
+                verdict = check_book_age_appropriate(client, new_book)
+            if verdict == OK:
+                st.session_state.book = new_book.as_state()
+                st.session_state.pop("page_context", None)
+                st.rerun()
+            elif verdict == UNSUITABLE:
+                st.session_state.pop("book", None)
+                st.warning(REFUSAL_UNSUITABLE_BOOK)
+            else:
+                st.session_state.pop("book", None)
+                st.warning(REFUSAL_UNCHECKED)
+        except BookError as error:
+            st.warning(error.message)
+
+active_book = st.session_state.get("book")
+if active_book:
+    where = (f"{active_book['kind'].upper()}, "
+             f"{len(active_book['text']):,} characters")
+    st.info(f"📖 Talking about **{active_book['title']}** ({where}). "
+            "Ask anything about it, or remove it to chat normally.")
+    if st.button("Remove the book"):
+        st.session_state.pop("book", None)
+        st.rerun()
+
 # Display previous messages
 
 for message in st.session_state.messages:
@@ -177,6 +247,20 @@ if prompt:
         try:
             links = extract_urls(prompt)
             page_notes = None   # set when the student shared a new link
+
+            if active_book and not links:
+                # A book is loaded: answer from it (Gemini, else Groq).
+                history = trim_history(st.session_state.messages[:-1])
+                answer = st.write_stream(stream_book_answer(
+                    active_book, prompt, history, gemini, client))
+                if not str(answer).strip():
+                    st.warning("I couldn't put an answer together that time. "
+                               "Please try asking again.")
+                    st.session_state.messages.pop()
+                else:
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": answer})
+                st.stop()
 
             if links:
                 # A link was shared: read the page and check it is suitable

@@ -75,20 +75,37 @@ def search_approved_websites(urls):
     return results
 
 import hashlib
-import chromadb
-from sentence_transformers import SentenceTransformer
+from collections import OrderedDict
 
-# Local database for collected website information
-db = chromadb.PersistentClient(path="./rag_database")
+# The heavy packages (chromadb, sentence-transformers) are only loaded when
+# they are first needed, so the app starts fast and tests don't need them.
+_db = None
+_collection = None
+_embedding_model = None
+_embedder_override = None   # tests can plug in a small fake embedder
+_book_indexes = OrderedDict()
+MAX_BOOK_INDEXES = 3        # books kept in memory at once
 
-collection = db.get_or_create_collection(
-    name="educational_sources"
-)
 
-# Model that converts text into searchable numerical representations
-embedding_model = SentenceTransformer(
-    "all-MiniLM-L6-v2"
-)
+def _embed(texts):
+    """Turn a list of texts into searchable numbers."""
+    if _embedder_override is not None:
+        return _embedder_override(texts)
+    global _embedding_model
+    if _embedding_model is None:
+        from sentence_transformers import SentenceTransformer
+        _embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
+    return _embedding_model.encode(texts).tolist()
+
+
+def get_collection():
+    """Local database for collected website information."""
+    global _db, _collection
+    if _collection is None:
+        import chromadb
+        _db = chromadb.PersistentClient(path="./rag_database")
+        _collection = _db.get_or_create_collection(name="educational_sources")
+    return _collection
 
 
 def split_into_chunks(text, chunk_size=800):
@@ -124,9 +141,9 @@ def add_website_to_database(url):
         ).hexdigest()
         ids.append(unique_id)
 
-    embeddings = embedding_model.encode(chunks).tolist()
+    embeddings = _embed(chunks)
 
-    collection.upsert(
+    get_collection().upsert(
         ids=ids,
         documents=chunks,
         embeddings=embeddings,
@@ -138,12 +155,11 @@ def add_website_to_database(url):
 
 def search_knowledge(question, number_of_results=4):
     """Find relevant saved sections for a question."""
+    collection = get_collection()
     if collection.count() == 0:
         return []
 
-    question_embedding = embedding_model.encode(
-        [question]
-    ).tolist()
+    question_embedding = _embed([question])
 
     results = collection.query(
         query_embeddings=question_embedding,
@@ -162,6 +178,60 @@ def search_knowledge(question, number_of_results=4):
         })
 
     return matches
+
+def get_book_index(book_id, chunks):
+    """An in-memory searchable index of an uploaded book (cached per book).
+
+    `chunks` is a list of {"text": ..., "label": "Page 12"} dictionaries.
+    """
+    if book_id in _book_indexes:
+        _book_indexes.move_to_end(book_id)
+        return _book_indexes[book_id]
+
+    import chromadb
+    client = chromadb.EphemeralClient()
+    name = f"book_{book_id}"
+    try:
+        client.delete_collection(name)
+    except Exception:
+        pass
+    collection = client.create_collection(name=name)
+    texts = [chunk["text"] for chunk in chunks]
+    for start in range(0, len(texts), 64):
+        batch = texts[start:start + 64]
+        collection.add(
+            ids=[f"{book_id}-{i}" for i in range(start, start + len(batch))],
+            documents=batch,
+            embeddings=_embed(batch),
+            metadatas=[{"label": c["label"], "position": start + i}
+                       for i, c in enumerate(chunks[start:start + len(batch)])],
+        )
+    _book_indexes[book_id] = collection
+    while len(_book_indexes) > MAX_BOOK_INDEXES:
+        old_id, _ = _book_indexes.popitem(last=False)
+        try:
+            client.delete_collection(f"book_{old_id}")
+        except Exception:
+            pass
+    return collection
+
+
+def search_book(collection, question, number_of_results=6):
+    """The passages of an indexed book that best match a question."""
+    count = collection.count()
+    if count == 0:
+        return []
+    results = collection.query(
+        query_embeddings=_embed([question]),
+        n_results=min(number_of_results, count),
+    )
+    found = []
+    for document, metadata in zip(results["documents"][0],
+                                  results["metadatas"][0]):
+        found.append({"text": document, "label": metadata.get("label", ""),
+                      "position": metadata.get("position", 0)})
+    found.sort(key=lambda item: item["position"])   # keep book order
+    return found
 
 import xml.etree.ElementTree as ET
 from urllib.parse import urljoin

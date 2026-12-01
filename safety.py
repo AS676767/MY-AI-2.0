@@ -29,6 +29,12 @@ REFUSAL_UNSUITABLE_WEBSITE = (
     "or another question, though!"
 )
 
+REFUSAL_UNSUITABLE_BOOK = (
+    "I'm sorry, but I can't help with that book. It doesn't look like it's "
+    "suitable for students. 🙏 I'm happy to help with a different book or "
+    "another question, though!"
+)
+
 REFUSAL_UNCHECKED = (
     "I couldn't check right now whether that is suitable for students, so to "
     "be safe I can't use it. Please try again in a minute."
