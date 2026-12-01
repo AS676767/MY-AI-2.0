@@ -10,6 +10,12 @@ from chat_logic import (
     trim_history,
 )
 from book_analysis import stream_book_answer
+from book_finder import (
+    book_found_intro,
+    find_and_load_book,
+    find_book_request,
+    with_intro,
+)
 from book_reader import (
     BookError,
     book_from_text,
@@ -149,8 +155,13 @@ if not st.session_state.messages:
 
 active_book = st.session_state.get("book")
 if active_book:
-    where = (f"{active_book['kind'].upper()}, "
-             f"{len(active_book['text']):,} characters")
+    if active_book.get("basis") == "about":
+        where = "from its description and reviews, not the full text"
+    elif active_book.get("source_name"):
+        where = f"free public-domain text from {active_book['source_name']}"
+    else:
+        where = (f"{active_book['kind'].upper()}, "
+                 f"{len(active_book['text']):,} characters")
     st.info(f"📖 Talking about **{active_book['title']}** ({where}). "
             "Ask anything about it, or remove it to chat normally.")
     if st.button("Remove the book"):
@@ -237,6 +248,37 @@ with st.container(key="plus_menu"):
                 except BookError as error:
                     st.warning(error.message)
 
+            st.markdown("**…or find a book by name**")
+            st.caption(
+                "MY AI looks for a free, legal copy (public-domain books on "
+                "Project Gutenberg or Internet Archive). If the book is still "
+                "under copyright, it uses the publisher's description and "
+                "reviews instead, and you can upload your own copy for a "
+                "deeper look."
+            )
+            find_title = st.text_input(
+                "Book name", key="find_book_title",
+                placeholder="Frankenstein by Mary Shelley",
+                label_visibility="collapsed",
+            )
+            if st.button("Find this book"):
+                if not find_title.strip():
+                    st.warning("Type the name of a book first.")
+                else:
+                    with st.spinner("Looking for the book and checking it is "
+                                    "suitable for students..."):
+                        found = find_and_load_book(client, tavily, find_title)
+                    if found.status == "ok":
+                        st.session_state.book = found.book.as_state()
+                        st.session_state.pop("page_context", None)
+                        st.session_state.book_intro_pending = True
+                        st.session_state.pending_prompt = (
+                            "Please give me a short overview of this book: "
+                            "what it is about and its main themes.")
+                        st.rerun()
+                    else:
+                        st.warning(found.message)
+
 # ---------------- USER INPUT ----------------
 
 prompt = st.chat_input("Message My Generative AI...")
@@ -258,12 +300,35 @@ if prompt:
         try:
             links = extract_urls(prompt)
             page_notes = None   # set when the student shared a new link
+            book_intro = None   # "Found: ..." line shown before a found book's answer
+
+            # "Analyze the book Frankenstein": find a legal copy (or, for a
+            # book still under copyright, its description and reviews).
+            book_query = None if links else find_book_request(prompt)
+            if book_query:
+                with st.spinner("Looking for the book and checking it is "
+                                "suitable for students..."):
+                    found = find_and_load_book(client, tavily, book_query)
+                if found.status != "ok":
+                    st.markdown(found.message)
+                    st.session_state.messages.append(
+                        {"role": "assistant", "content": found.message})
+                    st.stop()
+                st.session_state.book = found.book.as_state()
+                st.session_state.pop("page_context", None)
+                active_book = st.session_state.book
+                book_intro = book_found_intro(active_book)
+            elif active_book and st.session_state.pop("book_intro_pending", False):
+                book_intro = book_found_intro(active_book)
 
             if active_book and not links:
                 # A book is loaded: answer from it (Gemini, else Groq).
                 history = trim_history(st.session_state.messages[:-1])
-                answer = st.write_stream(stream_book_answer(
-                    active_book, prompt, history, gemini, client))
+                pieces = stream_book_answer(
+                    active_book, prompt, history, gemini, client)
+                if book_intro:
+                    pieces = with_intro(book_intro, pieces)
+                answer = st.write_stream(pieces)
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")

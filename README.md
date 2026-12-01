@@ -37,6 +37,15 @@ Open **📚 Analyze a book**, upload a PDF, EPUB or Word (.docx) file (or paste 
 - Limits: 25 MB per file, about 800,000 characters of text (longer books are cut and the answer says so). Scanned PDFs (pictures of pages) can't be read yet.
 - **Privacy:** Google may use content sent through the free Gemini tier to improve its products, so the box tells people to use only books they are happy to share.
 
+## Find a book on the internet
+
+Tap **＋**, open the **Book** tab and use **…or find a book by name** (add the author if you can, e.g. *Frankenstein by Mary Shelley*), or just write in the chat: *Analyze the book Frankenstein*.
+
+- **Public-domain books** (old books anyone may read for free): MY AI finds the full text on [Project Gutenberg](https://www.gutenberg.org/) (through the free [Gutendex](https://gutendex.com/) catalogue, only books marked as not under copyright) or on a free-to-read [Internet Archive](https://archive.org/) item listed by [Open Library](https://openlibrary.org/). It then analyzes the book exactly like an uploaded one (Gemini first, Groq as the fallback), with page/chapter references. Standard Ebooks only polishes texts that are already on Project Gutenberg, so those books are found there.
+- **Books still under copyright** (most modern books): nothing is downloaded. MY AI uses the publisher's description (from Open Library) and reviews and summaries from reputable sites, says clearly that the answer is based on that, lists the sources, and invites the student to upload their own copy (**＋ → Book**) for a deeper look. These answers use Groq, so no Gemini quota is used.
+- The same age-appropriateness check as for uploaded books runs first. If the book isn't suitable, MY AI politely says it can't help with it.
+- Downloads are only allowed from `gutenberg.org` and `archive.org`, with timeouts and size limits (`book_finder.py`). If the title matches several books, add the author's name. If a book library can't be reached, MY AI says to try again in a minute. No new key is needed (Tavily is optional and only improves the reviews for copyrighted books).
+
 ## Secrets
 
 Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally):

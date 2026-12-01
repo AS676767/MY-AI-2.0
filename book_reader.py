@@ -14,7 +14,7 @@ import logging
 import os
 import re
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from safety import check_text_age_appropriate
 
@@ -49,8 +49,14 @@ class BookError(Exception):
 class Book:
     title: str
     text: str
-    kind: str              # "pdf", "epub", "docx" or "text"
+    kind: str              # "pdf", "epub", "docx", "text" or "about"
     truncated: bool = False
+    # Filled in for books found on the internet (see book_finder.py).
+    author: str = ""
+    source_name: str = ""  # e.g. "Project Gutenberg"
+    source_url: str = ""   # where the text (or description) came from
+    basis: str = "full"    # "full" = the whole text; "about" = description and reviews only
+    links: list = field(default_factory=list)   # [{"title": ..., "url": ...}] used for "about"
 
     @property
     def book_id(self):
@@ -65,7 +71,10 @@ class Book:
     def as_state(self):
         """A plain dict that is safe to keep in the Streamlit session."""
         return {"title": self.title, "text": self.text, "kind": self.kind,
-                "truncated": self.truncated, "id": self.book_id}
+                "truncated": self.truncated, "id": self.book_id,
+                "author": self.author, "source_name": self.source_name,
+                "source_url": self.source_url, "basis": self.basis,
+                "links": list(self.links)}
 
 
 # ---------- reading the different file types ----------
