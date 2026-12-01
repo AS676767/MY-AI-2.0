@@ -6,6 +6,10 @@ app painted a few things white by hand, so turning Streamlit's dark theme on
 left half of the page white. Here the app takes over completely: every part
 of the page gets its colour from one of the two palettes below, whatever
 Streamlit's own theme is set to.
+
+Look: calm and minimal, with no solid lines. Areas are told apart by soft
+tints and gentle shadows instead of borders, and the page has a very faint
+glow of colour at the top.
 """
 
 LIGHT = {
@@ -16,7 +20,9 @@ LIGHT = {
     "surface": "#ffffff",         # input box, buttons
     "bubble": "#f4f6fa",          # AI answer bubble
     "bubble_user": "#e8edff",     # student's message bubble
-    "border": "#d5dae3",
+    "border": "#d5dae3",          # only used for the keyboard focus ring
+    "glow": "#eceeff",            # faint colour at the top of the page
+    "shadow": "rgba(32, 41, 56, 0.10)",
     "accent": "#4338ca",          # links, focus rings
     "code_bg": "#eef1f6",
     "scheme": "light",
@@ -31,12 +37,27 @@ DARK = {
     "bubble": "#171b26",
     "bubble_user": "#232a45",
     "border": "#303648",
+    "glow": "#191c33",
+    "shadow": "rgba(0, 0, 0, 0.45)",
     "accent": "#9aa5ff",
     "code_bg": "#222736",
     "scheme": "dark",
 }
 
 PALETTES = {"light": LIGHT, "dark": DARK}
+
+
+def system_prefers_dark():
+    """True when Streamlit reports a dark browser/computer theme.
+
+    Older Streamlit versions (or a first run before the browser has said
+    anything) have no answer, so the default is light.
+    """
+    try:
+        import streamlit as st
+        return st.context.theme.type == "dark"
+    except Exception:
+        return False
 
 
 def get_palette(mode):
@@ -53,12 +74,23 @@ def build_css(mode):
         color-scheme: {c["scheme"]};
     }}
 
-    /* Page, top bar and the strip behind the message box */
-    .stApp,
+    /* Page: plain colour with a very faint glow at the top */
+    .stApp {{
+        background-color: {c["bg"]} !important;
+        background-image: linear-gradient(180deg, {c["glow"]} 0%, {c["bg"]} 360px) !important;
+        background-repeat: no-repeat !important;
+        color: {c["text"]} !important;
+    }}
+
     [data-testid="stAppViewContainer"],
     [data-testid="stMain"],
     [data-testid="stMainBlockContainer"],
-    [data-testid="stHeader"],
+    [data-testid="stHeader"] {{
+        background-color: transparent !important;
+        color: {c["text"]} !important;
+    }}
+
+    /* The strip behind the message box matches the page */
     [data-testid="stBottom"],
     [data-testid="stBottom"] > div,
     [data-testid="stBottomBlockContainer"] {{
@@ -66,12 +98,31 @@ def build_css(mode):
         color: {c["text"]} !important;
     }}
 
-    /* Sidebar */
+    /* Streamlit's own menu (with its second light/dark choice) is hidden, so
+       the Settings switch is the only dark-mode control. */
+    [data-testid="stMainMenu"],
+    [data-testid="stAppDeployButton"] {{
+        display: none !important;
+    }}
+
+    /* Sidebar: a soft tinted panel, no border line */
     [data-testid="stSidebar"],
     [data-testid="stSidebar"] > div,
     [data-testid="stSidebarContent"] {{
         background-color: {c["sidebar_bg"]} !important;
-        border-right: 1px solid {c["border"]};
+        border: none !important;
+    }}
+
+    [data-testid="stSidebar"] {{
+        box-shadow: 0 0 28px {c["shadow"]};
+    }}
+
+    /* The thin drag line at the sidebar's edge */
+    [data-testid="stSidebarResizeHandle"],
+    [data-testid="stSidebarResizeHandle"] * {{
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
     }}
 
     /* Text everywhere (page and sidebar) */
@@ -102,14 +153,20 @@ def build_css(mode):
         color: {c["accent"]} !important;
     }}
 
-    .stApp hr {{
-        border-color: {c["border"]} !important;
+    /* No solid lines anywhere: dividers and rules are invisible */
+    .stApp hr,
+    [data-testid="stDivider"] {{
+        border: none !important;
+        background: transparent !important;
+        height: 0.5rem !important;
+        margin: 0 !important;
     }}
 
     /* Welcome heading */
     .main-title {{
-        font-size: 2.2rem;
+        font-size: 2.4rem;
         font-weight: 600;
+        letter-spacing: -0.02em;
         text-align: center;
         margin: 3rem 0 0.5rem 0;
         color: {c["text"]};
@@ -122,12 +179,13 @@ def build_css(mode):
         color: {c["muted"]};
     }}
 
-    /* Chat bubbles */
+    /* Chat bubbles: soft tint, no border */
     [data-testid="stChatMessage"] {{
         background-color: {c["bubble"]} !important;
-        border: 1px solid {c["border"]};
-        border-radius: 14px;
-        padding: 12px 18px;
+        border: none !important;
+        border-radius: 18px;
+        padding: 14px 20px;
+        box-shadow: 0 1px 10px {c["shadow"]};
     }}
 
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
@@ -135,12 +193,20 @@ def build_css(mode):
         background-color: {c["bubble_user"]} !important;
     }}
 
-    /* Message box */
+    /* Message box: floats on a soft shadow instead of an outline */
     [data-testid="stChatInput"],
     [data-testid="stChatInput"] > div {{
         background-color: {c["surface"]} !important;
-        border-color: {c["border"]} !important;
-        border-radius: 14px;
+        border: none !important;
+        border-radius: 22px;
+    }}
+
+    [data-testid="stChatInput"] {{
+        box-shadow: 0 4px 22px {c["shadow"]};
+    }}
+
+    [data-testid="stChatInput"]:focus-within {{
+        box-shadow: 0 4px 22px {c["shadow"]}, 0 0 0 2px {c["accent"]};
     }}
 
     [data-testid="stChatInput"] textarea,
@@ -148,7 +214,8 @@ def build_css(mode):
         background-color: {c["surface"]} !important;
         color: {c["text"]} !important;
         -webkit-text-fill-color: {c["text"]} !important;
-        border-radius: 14px;
+        border: none !important;
+        border-radius: 22px;
     }}
 
     [data-testid="stChatInput"] textarea::placeholder {{
@@ -160,25 +227,41 @@ def build_css(mode):
     [data-testid="stChatInput"] button {{
         color: {c["accent"]} !important;
         background-color: transparent !important;
+        box-shadow: none !important;
     }}
 
-    /* Buttons */
+    /* Buttons: soft cards with a gentle shadow, no border */
     .stButton > button,
-    [data-testid^="stBaseButton"] {{
+    [data-testid^="stBaseButton"],
+    [data-testid="stPopoverButton"],
+    [data-testid="stPopoverButton"][aria-expanded="true"] {{
         background-color: {c["surface"]} !important;
         color: {c["text"]} !important;
-        border: 1px solid {c["border"]} !important;
+        border: none !important;
+        border-radius: 12px;
+        box-shadow: 0 1px 6px {c["shadow"]};
+        transition: box-shadow 0.15s ease, color 0.15s ease;
     }}
 
     .stButton > button:hover,
-    [data-testid^="stBaseButton"]:hover {{
-        border-color: {c["accent"]} !important;
+    [data-testid^="stBaseButton"]:hover,
+    [data-testid="stPopoverButton"]:hover {{
         color: {c["accent"]} !important;
+        box-shadow: 0 3px 14px {c["shadow"]};
     }}
 
     .stButton > button p,
-    [data-testid^="stBaseButton"] p {{
+    [data-testid^="stBaseButton"] p,
+    [data-testid="stPopoverButton"] p {{
         color: inherit !important;
+    }}
+
+    /* Keyboard focus stays visible (so the page is usable without a mouse) */
+    .stApp button:focus-visible,
+    .stApp input:focus-visible,
+    .stApp textarea:focus-visible {{
+        outline: 2px solid {c["accent"]} !important;
+        outline-offset: 2px;
     }}
 
     /* The small round ＋ button (website and book menu) above the message box */
@@ -199,9 +282,17 @@ def build_css(mode):
         line-height: 1;
     }}
 
+    /* The Settings button at the bottom of the sidebar */
+    .st-key-settings_menu {{
+        margin-top: 1.5rem;
+    }}
+
+    /* Menus that open from the buttons (＋ and Settings) */
     [data-testid="stPopoverBody"] {{
         background-color: {c["surface"]} !important;
-        border: 1px solid {c["border"]} !important;
+        border: none !important;
+        border-radius: 16px;
+        box-shadow: 0 8px 32px {c["shadow"]};
         color: {c["text"]} !important;
     }}
 
@@ -211,12 +302,21 @@ def build_css(mode):
         color: {c["text"]} !important;
     }}
 
+    /* Tabs: no line under them */
+    [data-testid="stPopoverBody"] [data-baseweb="tab-border"],
+    [data-testid="stPopoverBody"] [data-baseweb="tab-highlight"] {{
+        background-color: transparent !important;
+    }}
+
     [data-testid="stPopoverBody"] input,
     [data-testid="stPopoverBody"] textarea,
+    [data-testid="stPopoverBody"] [data-baseweb="input"],
+    [data-testid="stPopoverBody"] [data-baseweb="textarea"],
     [data-testid="stFileUploaderDropzone"] {{
-        background-color: {c["bg"]} !important;
+        background-color: {c["bubble"]} !important;
         color: {c["text"]} !important;
-        border-color: {c["border"]} !important;
+        border: none !important;
+        border-radius: 12px;
     }}
 
     /* Code and notices */
@@ -227,7 +327,9 @@ def build_css(mode):
 
     [data-testid="stAlert"] {{
         background-color: {c["surface"]} !important;
-        border: 1px solid {c["border"]};
+        border: none !important;
+        border-radius: 14px;
+        box-shadow: 0 1px 10px {c["shadow"]};
     }}
 </style>
 """

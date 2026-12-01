@@ -7,6 +7,8 @@ Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then G
 
 - [x] **URGENT: Fix dark mode.** Dark mode left half the page white. Fixed by taking over all the colours (page, top bar, sidebar, chat bubbles, message box, buttons, text, headings) with one light and one dark palette (`theme.py`), instead of a few hand-painted white parts. Tests check contrast and the toggle. Done together with P7. (#2)
 
+- [x] **URGENT: Add new buttons to organize all the other ones.** (Gaurav's issue text: "Edit buttons like the Analyze website one and put it into a new button that is a plus and make it the left corner of the chat. Also create a settings button and put all the unnecessary buttons in there (Like the Dark Mode) Also there are two dark modes please fix that. Also Please Completely revamp the UI so it looks simplistic yet complex, Remove any solid lines".) Done in three parts: (1) a small round ＋ button above the message box opens a menu with Website and Book tabs; (2) a **⚙️ Settings** button at the bottom of the sidebar now holds the dark-mode switch, Clear Current Chat and the status notes, while New Chat and the recent-conversations list stay visible; (3) the "two dark modes" were Streamlit's own light/dark choice (in its ⋮ menu) next to the app's switch, so that menu is now hidden (`.streamlit/config.toml` `toolbarMode = "minimal"` plus CSS) and the app's switch starts from the browser's light/dark setting and is the only control. UI revamp: calm minimal look, no solid lines (borders and dividers are gone; sidebar, bubbles, buttons, message box and menus are told apart by soft tints and shadows; faint colour glow at the top of the page), in `theme.py`. (#4)
+
 ## Owner priorities (P1–P10)
 
 - [x] **P1. Answer simple questions without approved sources.** If approved sources cover the question, answer from them and cite their URLs. If not, answer simple common-knowledge questions from general knowledge with a short note saying so; never invent sources; send current or specialized questions (news, medical, legal, financial) to a trusted source or trusted adult. A Tavily error, empty result or missing Tavily key falls back to general knowledge instead of showing an error. (Logic in `chat_logic.py`, tests in `tests/`.)
@@ -22,8 +24,7 @@ Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then G
 
 ## Gaurav's other GitHub issues (oldest first)
 
-- [ ] **URGENT: Add new buttons to organize all the other ones.** (Gaurav's issue text: "Edit buttons like the Analyze website one and put it into a new button that is a plus and make it the left corner of the chat. Also create a settings button and put all the unnecessary buttons in there (Like the Dark Mode) Also there are two dark modes please fix that.") Part 1 DONE (small round ＋ button above the message box, opening a menu with Website and Book tabs). Still to do: (2) a Settings button that holds the less-needed buttons (Clear Current Chat, the dark-mode switch, status notes), keeping New Chat and the recent-conversations list visible; (3) the "two dark modes" problem: most likely Streamlit's own Settings → Theme (in its ⋮ menu) next to the app's 🌙 Dark mode switch, so check `theme.py`/`.streamlit/config.toml` and make only one control matter or keep them in step. (#4)
-
+_(None open right now.)_
 ## Other fixes and polish
 
 - [x] **Define the missing `.main-title` and `.subtitle` CSS.** Now styled for both light and dark mode in `theme.py`.

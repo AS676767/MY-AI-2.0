@@ -1,0 +1,9 @@
+# One dark mode only: the app's own Settings switch. Streamlit's menu (which
+# has a second light/dark choice) is hidden. "minimal" also keeps the toolbar
+# free of developer options for students.
+[client]
+toolbarMode = "minimal"
+
+# The colour of switches and highlights (the rest of the colours come from theme.py).
+[theme]
+primaryColor = "#6366f1"

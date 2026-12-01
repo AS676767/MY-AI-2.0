@@ -18,7 +18,7 @@ from book_reader import (
 )
 from gemini_client import make_client as make_gemini_client
 from safety import OK, REFUSAL_UNCHECKED, REFUSAL_UNSUITABLE_BOOK, UNSUITABLE
-from theme import build_css
+from theme import build_css, system_prefers_dark
 from web_reader import (
     extract_urls,
     open_page_for_students,
@@ -39,6 +39,11 @@ st.set_page_config(
 # The light/dark choice lives in st.session_state["dark_mode"] (set by the
 # toggle in the sidebar) and is remembered for the whole session. On the very
 # first run the toggle doesn't exist yet, so the default is light.
+if "dark_mode" not in st.session_state:
+    # First visit: start in step with the browser/computer setting, so the
+    # page never disagrees with it. After that the Settings switch is the
+    # only dark-mode control (Streamlit's own theme menu is hidden).
+    st.session_state["dark_mode"] = system_prefers_dark()
 dark_mode = bool(st.session_state.get("dark_mode", False))
 st.markdown(build_css("dark" if dark_mode else "light"), unsafe_allow_html=True)
 
@@ -86,8 +91,6 @@ with st.sidebar:
     st.markdown("## ✨ My Generative AI")
     st.caption("Your personal AI assistant")
 
-    st.divider()
-
     if st.button("＋  New Chat", use_container_width=True):
         if st.session_state.messages:
             st.session_state.conversations.append(
@@ -108,21 +111,23 @@ with st.sidebar:
 
             st.caption(f"💬 {title}")
 
-    st.divider()
+    # The less-needed controls live in one Settings menu at the bottom, so
+    # the sidebar itself stays calm: New Chat and the recent conversations.
+    with st.container(key="settings_menu"):
+        with st.popover("⚙️ Settings", use_container_width=True):
+            st.toggle("🌙 Dark mode", key="dark_mode")
 
-    if st.button("Clear Current Chat", use_container_width=True):
-        st.session_state.messages = []
-        st.session_state.pop("page_context", None)
-        st.session_state.pop("book", None)
-        st.rerun()
+            if st.button("Clear Current Chat", use_container_width=True):
+                st.session_state.messages = []
+                st.session_state.pop("page_context", None)
+                st.session_state.pop("book", None)
+                st.rerun()
 
-    st.toggle("🌙 Dark mode", key="dark_mode")
-
-  
-    if tavily is None:
-        st.caption("Approved-source search is off (no Tavily key).")
-
-    st.caption("Powered by Groq AI")
+            if tavily is None:
+                st.caption("Approved-source search is off (no Tavily key).")
+            if gemini is None:
+                st.caption("Gemini is off (no key): books use the Groq fallback.")
+            st.caption("Powered by Groq AI")
 
 # ---------------- MAIN SCREEN ----------------
 

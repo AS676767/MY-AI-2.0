@@ -12,7 +12,11 @@ The tests use fake Groq and Tavily clients, so no API keys are needed.
 
 ## Dark mode
 
-Use the **🌙 Dark mode** switch in the sidebar. It restyles the whole page and is remembered for the session. The colours live in `theme.py`.
+Open **⚙️ Settings** at the bottom of the sidebar and use the **🌙 Dark mode** switch. It restyles the whole page and is remembered for the session. On the first visit it follows your browser's light/dark setting. Streamlit's own theme menu is hidden (`.streamlit/config.toml`), so this is the only dark-mode control. The look is minimal, with no solid lines: soft tints and shadows separate the parts of the page. The colours live in `theme.py`.
+
+## Settings menu
+
+The sidebar keeps **New Chat** and the recent conversations. Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
 
 ## Analyze a website
 
