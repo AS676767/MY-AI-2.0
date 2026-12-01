@@ -136,7 +136,10 @@ def _validate_url(url):
     return parsed
 
 
-def _get_once(url, max_bytes):
+HTML_ACCEPT = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"
+
+
+def _get_once(url, max_bytes, accept=HTML_ACCEPT):
     """One request, never following redirects.
 
     Returns (status_code, headers, body_bytes). The body is cut off at
@@ -147,7 +150,7 @@ def _get_once(url, max_bytes):
         response = requests.get(
             url,
             headers={"User-Agent": USER_AGENT,
-                     "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"},
+                     "Accept": accept},
             timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
             stream=True,
             allow_redirects=False,

@@ -3,9 +3,10 @@ import streamlit as st
 import os
 from groq import Groq
 from tavily import TavilyClient
+from answer_images import get_answer_pictures
 from chat_logic import (
     build_system_message,
-    search_approved_websites,
+    search_approved_with_images,
     stream_answer,
     trim_history,
 )
@@ -191,6 +192,19 @@ if active_picture:
         st.session_state.pop("picture", None)
         st.rerun()
 
+
+
+def show_pictures(pictures):
+    """Show the (up to three) pictures that go with an answer, with credits."""
+    if not pictures:
+        return
+    columns = st.columns(len(pictures))
+    for column, picture in zip(columns, pictures):
+        with column:
+            st.image(picture["data"])
+            st.caption(picture["caption"])
+
+
 # Display previous messages
 
 for message in st.session_state.messages:
@@ -199,6 +213,7 @@ for message in st.session_state.messages:
         if message.get("image"):
             st.image(message["image"], width=260)
         st.markdown(message["content"])
+        show_pictures(message.get("pictures"))
 
 # ---------------- ＋ MENU (analyze a website or a book) ----------------
 
@@ -383,6 +398,7 @@ if prompt:
         try:
             links = extract_urls(prompt)
             page_notes = None   # set when the student shared a new link
+            picture_candidates = []   # pictures found with the approved sources
             book_intro = None   # "Found: ..." line shown before a found book's answer
 
             # "Analyze the book Frankenstein": find a legal copy (or, for a
@@ -454,7 +470,8 @@ if prompt:
                 with st.spinner("Searching approved sources..."):
                     # Never raises: a Tavily error or empty result just means
                     # no approved sources, so the model uses general knowledge.
-                    retrieved_matches = search_approved_websites(tavily, prompt)
+                    retrieved_matches, picture_candidates = (
+                        search_approved_with_images(tavily, prompt))
 
             system_message = build_system_message(
                 retrieved_matches, page=st.session_state.get("page_context")
@@ -478,9 +495,16 @@ if prompt:
                 )
                 st.session_state.messages.pop()
             else:
-                st.session_state.messages.append(
-                    {"role": "assistant", "content": answer}
-                )
+                reply = {"role": "assistant", "content": answer}
+                # Where a picture helps, show one to three of them under the
+                # answer (from approved sources, each one age-checked).
+                if picture_candidates and not links:
+                    with st.spinner("Looking for a helpful picture..."):
+                        reply["pictures"] = get_answer_pictures(
+                            client, gemini, prompt, str(answer),
+                            picture_candidates)
+                    show_pictures(reply["pictures"])
+                st.session_state.messages.append(reply)
 
         except Exception as e:
             st.error(f"Something went wrong: {e}")

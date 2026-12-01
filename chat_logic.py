@@ -83,32 +83,96 @@ def _source_text(result):
     return content or _clip(raw, PAGE_EXCERPT_CHARS)
 
 
-def search_approved_websites(tavily_client, question, max_results=SEARCH_MAX_RESULTS):
-    """Search approved websites with Tavily (in-depth search).
+MAX_IMAGE_CANDIDATES = 8        # pictures kept from one search for later checks
+
+
+def _image_entries(results):
+    """Tavily's `images` list as [{"url", "description"}] (either format)."""
+    entries = []
+    for item in (results or {}).get("images") or []:
+        if isinstance(item, str):
+            url, description = item, ""
+        elif isinstance(item, dict):
+            url = item.get("url") or ""
+            description = item.get("description") or ""
+        else:
+            continue
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            entries.append({"url": url, "description": str(description).strip()})
+    return entries
+
+
+def _approved_images(results, approved_domains):
+    """Pictures from a search that we can honestly say where they come from.
+
+    A picture is kept only if its own address is on an approved site, or if
+    the text of an approved result page mentions it (then that page is its
+    source). Anything else is dropped, so every picture can be credited.
+    """
+    kept = []
+    seen = set()
+    for entry in _image_entries(results):
+        url = entry["url"]
+        if url in seen:
+            continue
+        seen.add(url)
+        page = ""
+        for result in results.get("results") or []:
+            if not isinstance(result, dict):
+                continue
+            page_url = result.get("url", "")
+            if not is_approved_url(page_url, approved_domains):
+                continue
+            text = f"{result.get('raw_content') or ''} {result.get('content') or ''}"
+            if url in text:
+                page = page_url
+                break
+        on_approved_site = is_approved_url(url, approved_domains)
+        if not (on_approved_site or page):
+            continue
+        kept.append({"url": url, "description": entry["description"],
+                     "page": page, "approved_host": on_approved_site})
+    # Pictures hosted on an approved site come first.
+    kept.sort(key=lambda item: not item["approved_host"])
+    return kept[:MAX_IMAGE_CANDIDATES]
+
+
+def _search(tavily_client, question, max_results, with_images):
+    """One Tavily search. Returns (approved text results, picture candidates).
 
     Never raises: if Tavily is missing, fails, or returns something odd,
-    an empty list is returned so the app can fall back to general knowledge.
+    empty lists come back so the app can fall back to general knowledge.
     """
     if tavily_client is None:
-        return []
+        return [], []
 
     approved_domains = get_approved_domains()
-
+    options = dict(
+        query=question,
+        search_depth="advanced",
+        max_results=max_results,
+        chunks_per_source=SEARCH_CHUNKS_PER_SOURCE,
+        include_raw_content=True,
+        include_domains=approved_domains,
+    )
     try:
-        results = tavily_client.search(
-            query=question,
-            search_depth="advanced",
-            max_results=max_results,
-            chunks_per_source=SEARCH_CHUNKS_PER_SOURCE,
-            include_raw_content=True,
-            include_domains=approved_domains,
-        )
+        if with_images:
+            try:
+                results = tavily_client.search(
+                    include_images=True, include_image_descriptions=True,
+                    **options)
+            except TypeError:
+                # An older Tavily package without picture options: still
+                # search for text.
+                results = tavily_client.search(**options)
+        else:
+            results = tavily_client.search(**options)
     except Exception as error:
         logger.warning("Tavily search failed: %s", error)
-        return []
+        return [], []
 
     if not isinstance(results, dict):
-        return []
+        return [], []
 
     approved_results = []
     budget = TOTAL_SOURCE_CHARS
@@ -123,7 +187,30 @@ def search_approved_websites(tavily_client, question, max_results=SEARCH_MAX_RES
             approved_results.append({"url": url, "content": text})
             budget -= len(text)
 
-    return approved_results
+    images = []
+    if with_images and approved_results:
+        images = _approved_images(results, approved_domains)
+    return approved_results, images
+
+
+def search_approved_websites(tavily_client, question, max_results=SEARCH_MAX_RESULTS):
+    """Search approved websites with Tavily (in-depth search).
+
+    Never raises: if Tavily is missing, fails, or returns something odd,
+    an empty list is returned so the app can fall back to general knowledge.
+    """
+    return _search(tavily_client, question, max_results, with_images=False)[0]
+
+
+def search_approved_with_images(tavily_client, question,
+                                max_results=SEARCH_MAX_RESULTS):
+    """Like search_approved_websites, but also returns picture candidates.
+
+    Returns (matches, images). Each image is {"url", "description", "page",
+    "approved_host"}. The same single Tavily search is used, so showing
+    pictures costs no extra searches. Never raises.
+    """
+    return _search(tavily_client, question, max_results, with_images=True)
 
 
 def trim_history(messages, max_messages=HISTORY_MAX_MESSAGES,

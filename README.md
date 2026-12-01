@@ -56,6 +56,14 @@ Tap **＋**, open the **Picture** tab, upload a PNG, JPG or WEBP picture (homewo
 - MY AI describes what it sees but does not say who a real person is from their face.
 - **Privacy:** Google may use content sent through the free Gemini tier to improve its products, so the box tells people to use only pictures they are happy to share.
 
+## Pictures in answers
+
+When MY AI answers from the approved sources and a picture would help (a diagram, an animal, a place...), it shows one to three pictures under the answer, each with a "Picture from ..." credit that links to where it came from. Nothing extra is needed to switch it on, and it uses the same Tavily search as the text (no extra searches).
+
+- Only pictures that sit on an approved website, or that an approved page mentions, are considered, so each one can be credited. Nothing is shown for answers that came from general knowledge, a shared web page, a book or an uploaded picture.
+- A quick model call picks the pictures that really help (it may pick none, for example for a maths fact or a greeting).
+- MY AI downloads each chosen picture itself (public addresses only, robots.txt respected, size and time limits), shrinks it to a plain JPEG, and a vision model checks it is suitable for students (Groq first, Gemini as the backup). The student sees the exact picture that was checked. Any picture that is unsuitable, can't be downloaded or can't be checked is silently skipped, so the worst case is an answer with no picture.
+
 ## Secrets
 
 Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally):

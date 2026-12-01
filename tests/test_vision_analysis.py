@@ -117,6 +117,27 @@ def test_check_without_gemini_key_uses_groq():
                                             a_picture()) == UNSUITABLE
 
 
+def test_groq_first_saves_gemini_and_uses_it_only_as_backup():
+    gemini = MagicMock()
+    with patch.object(va, "stream_gemini") as stream:
+        assert va.check_picture_age_appropriate(
+            gemini, groq_replying("SAFE"), a_picture(), groq_first=True) == OK
+    stream.assert_not_called()
+
+    broken = MagicMock()
+    broken.chat.completions.create.side_effect = RuntimeError("down")
+    with patch.object(va, "stream_gemini", return_value=iter(["UNSAFE"])):
+        assert va.check_picture_age_appropriate(
+            gemini, broken, a_picture(), groq_first=True) == UNSUITABLE
+    assert va.check_picture_age_appropriate(
+        None, broken, a_picture(), groq_first=True) == UNCHECKED
+
+
+def test_prepare_picture_can_make_a_smaller_picture():
+    picture = va.prepare_picture("a.png", make_image(size=(2000, 1000)), max_side=800)
+    assert max(picture.width, picture.height) <= 800
+
+
 def test_check_fails_closed():
     broken = MagicMock()
     broken.chat.completions.create.side_effect = RuntimeError("down")

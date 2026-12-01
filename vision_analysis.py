@@ -116,8 +116,11 @@ def _encode_jpeg(image, max_side):
     return None, work.size
 
 
-def prepare_picture(name, data):
-    """Check an uploaded file and return a Picture. Raises PictureError."""
+def prepare_picture(name, data, max_side=MAX_SIDE):
+    """Check an uploaded file and return a Picture. Raises PictureError.
+
+    `max_side` is the longest side (pixels) of the saved picture.
+    """
     extension = (name or "").rsplit(".", 1)[-1].lower() if "." in (name or "") else ""
     if extension not in SUPPORTED_TYPES:
         raise PictureError("Please upload a PNG, JPG or WEBP picture.")
@@ -145,9 +148,9 @@ def prepare_picture(name, data):
                 image = flat
             else:
                 image = image.convert("RGB")
-            jpeg, size = _encode_jpeg(image, MAX_SIDE)
+            jpeg, size = _encode_jpeg(image, max_side)
             if jpeg is None:
-                jpeg, size = _encode_jpeg(image, MAX_SIDE // 2)
+                jpeg, size = _encode_jpeg(image, max_side // 2)
     except PictureError:
         raise
     except Exception as error:      # broken file, Pillow limits, anything odd
@@ -223,9 +226,28 @@ def _verdict_from_groq(groq_client, data, mime):
     return UNCHECKED
 
 
-def check_picture_age_appropriate(gemini_client, groq_client, picture):
-    """OK, UNSUITABLE or UNCHECKED. Never raises; fails closed."""
+def check_picture_age_appropriate(gemini_client, groq_client, picture,
+                                  groq_first=False):
+    """OK, UNSUITABLE or UNCHECKED. Never raises; fails closed.
+
+    Gemini goes first (if there is a key). With `groq_first=True` Groq goes
+    first and Gemini is only the backup, which saves the tight Gemini
+    free-tier quota for jobs that need it.
+    """
     data, mime = picture.data, picture.mime
+    if groq_first:
+        try:
+            verdict = _verdict_from_groq(groq_client, data, mime)
+        except Exception as error:
+            logger.warning("Groq picture check failed: %s", error)
+            verdict = UNCHECKED
+        if verdict != UNCHECKED or gemini_client is None:
+            return verdict
+        try:
+            return _verdict_from_gemini(gemini_client, data, mime)
+        except Exception as error:
+            logger.info("Gemini picture check unavailable: %r", error)
+            return UNCHECKED
     if gemini_client is not None:
         try:
             verdict = _verdict_from_gemini(gemini_client, data, mime)
