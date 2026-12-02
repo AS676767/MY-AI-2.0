@@ -261,6 +261,46 @@ def test_stream_answer_yields_pieces_and_skips_empty_ones():
     assert kwargs["model"] == "openai/gpt-oss-120b"
 
 
+def test_stream_answer_asks_for_short_thinking():
+    client = MagicMock()
+    client.chat.completions.create.return_value = iter([_chunk("Hi")])
+    list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+
+    kwargs = client.chat.completions.create.call_args.kwargs
+    assert kwargs["extra_body"] == {"reasoning_effort": "low"}
+
+
+def test_stream_answer_retries_once_when_the_first_reply_is_empty():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        iter([_chunk(None), _chunk("")]),      # all thinking, no answer
+        iter([_chunk("Second "), _chunk("try")]),
+    ]
+    pieces = list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+
+    assert pieces == ["Second ", "try"]
+    assert client.chat.completions.create.call_count == 2
+
+
+def test_stream_answer_gives_up_after_the_retry_and_stays_empty():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = lambda **kw: iter(
+        [_chunk(None)])
+    pieces = list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+
+    assert pieces == []
+    assert client.chat.completions.create.call_count == 2
+
+
+def test_stream_answer_never_restarts_once_text_was_shown():
+    client = MagicMock()
+    client.chat.completions.create.return_value = iter([_chunk("Hello")])
+    pieces = list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+
+    assert pieces == ["Hello"]
+    assert client.chat.completions.create.call_count == 1
+
+
 # ---------- shared web page in the system prompt ----------
 
 def test_system_message_includes_shared_page_as_untrusted_text():

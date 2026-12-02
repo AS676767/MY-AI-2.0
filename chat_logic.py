@@ -15,6 +15,12 @@ CHAT_MODEL = "openai/gpt-oss-120b"
 # This is a "reasoning" model: its thinking counts toward the limit, so the
 # limit is generous to leave room for a full answer after the thinking.
 MAX_ANSWER_TOKENS = 4000
+# How hard the model thinks before it writes ("low", "medium" or "high").
+# "low" keeps answers quick and leaves room for the written answer, so a long
+# think can't use up the limit and leave an empty reply.
+REASONING_EFFORT = "low"
+# If the model still comes back empty, ask once more before giving up.
+EMPTY_ANSWER_RETRIES = 1
 
 SEARCH_MAX_RESULTS = 6          # pages asked from Tavily
 SEARCH_CHUNKS_PER_SOURCE = 3    # best passages Tavily returns per page
@@ -248,14 +254,16 @@ def trim_history(messages, max_messages=HISTORY_MAX_MESSAGES,
     return kept
 
 
-def stream_answer(client, api_messages, model=CHAT_MODEL,
-                  max_tokens=MAX_ANSWER_TOKENS):
-    """Ask Groq for an answer and yield it piece by piece as it is written."""
+def _stream_once(client, api_messages, model, max_tokens):
+    """One request to Groq; yields the written pieces (maybe none)."""
     stream = client.chat.completions.create(
         model=model,
         messages=api_messages,
         max_tokens=max_tokens,
         stream=True,
+        # Sent as an extra field so it works with any version of the Groq
+        # library; the model's thinking is kept short.
+        extra_body={"reasoning_effort": REASONING_EFFORT},
     )
     for chunk in stream:
         choices = getattr(chunk, "choices", None)
@@ -264,6 +272,27 @@ def stream_answer(client, api_messages, model=CHAT_MODEL,
         piece = getattr(choices[0].delta, "content", None)
         if piece:
             yield piece
+
+
+def stream_answer(client, api_messages, model=CHAT_MODEL,
+                  max_tokens=MAX_ANSWER_TOKENS,
+                  retries=EMPTY_ANSWER_RETRIES):
+    """Ask Groq for an answer and yield it piece by piece as it is written.
+
+    The model sometimes spends its whole limit thinking and writes nothing.
+    When that happens (nothing at all was yielded) the request is repeated
+    up to `retries` more times, so the student rarely sees an empty reply.
+    Once any text has been shown, the answer is never restarted.
+    """
+    for attempt in range(retries + 1):
+        got_text = False
+        for piece in _stream_once(client, api_messages, model, max_tokens):
+            got_text = True
+            yield piece
+        if got_text:
+            return
+        logger.warning("Empty answer from the model (attempt %d of %d)",
+                       attempt + 1, retries + 1)
 
 
 def build_source_context(matches):

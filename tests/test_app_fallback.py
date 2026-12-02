@@ -141,3 +141,18 @@ def test_error_while_answering_is_shown_and_the_question_is_dropped():
 
     assert len(app.error) == 1
     assert app.session_state["messages"] == []
+
+
+def test_empty_model_reply_shows_a_friendly_message_after_one_retry():
+    groq_client = MagicMock()
+    groq_client.chat.completions.create.side_effect = lambda **kw: iter([])
+    app = run_app(
+        "How do plants eat?", groq_client, MagicMock(),
+        {"GROQ_API_KEY": "test"},
+    )
+
+    assert groq_client.chat.completions.create.call_count == 2
+    assert not app.error
+    assert any("couldn't put an answer together" in w.value
+               for w in app.warning)
+    assert app.session_state["messages"] == []
