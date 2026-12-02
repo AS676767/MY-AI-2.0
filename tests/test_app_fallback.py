@@ -179,3 +179,36 @@ def test_empty_model_reply_shows_a_friendly_message_after_one_retry():
     assert any("couldn't put an answer together" in w.value
                for w in app.warning)
     assert app.session_state["messages"] == []
+
+
+def test_cited_approved_pages_are_listed_as_clickable_sources():
+    groq_client = fake_groq(
+        "The Moon orbits Earth.\n\nSources:\n- https://www.nasa.gov/moon")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": [
+        {"url": "https://www.nasa.gov/moon", "content": "The Moon orbits Earth."}
+    ]}
+
+    app = run_app(
+        "What is the Moon?", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    listed = [m.value for m in app.markdown if m.value.startswith("**Sources**")]
+    assert len(listed) == 1
+    assert "[nasa.gov/moon](https://www.nasa.gov/moon)" in listed[0]
+
+
+def test_general_knowledge_answer_shows_no_sources_list():
+    groq_client = fake_groq("2 + 2 = 4")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": []}
+
+    app = run_app(
+        "What is 2 + 2?", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    assert not [m for m in app.markdown if m.value.startswith("**Sources**")]

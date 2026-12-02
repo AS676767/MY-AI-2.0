@@ -201,3 +201,17 @@ def stream_without_made_up_links(pieces, allowed_urls):
     if out:
         yield out
     # A heading still held here had nothing after it; it is dropped.
+
+
+def urls_in_text(text):
+    """Every web address written in `text`, in order (no duplicates).
+
+    Finds both bare addresses and the address part of markdown links, and
+    leaves out punctuation that merely follows an address.
+    """
+    found = []
+    for match in _BARE_LINK.finditer(text or ""):
+        core, _ = _clean_address(match.group(0))
+        if core and core not in found:
+            found.append(core)
+    return found

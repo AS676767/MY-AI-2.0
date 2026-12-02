@@ -13,6 +13,7 @@ from chat_logic import (
 )
 from book_analysis import stream_book_answer
 from link_guard import allowed_source_urls, stream_without_made_up_links
+from source_links import cited_sources, sources_markdown
 from chat_history import (
     clear_current_chat,
     conversation_title,
@@ -240,6 +241,13 @@ def show_pictures(pictures):
             st.caption(picture["caption"])
 
 
+def show_sources(sources):
+    """List the approved pages an answer used as clickable links."""
+    text = sources_markdown(sources)
+    if text:
+        st.markdown(text)
+
+
 # Display previous messages
 
 for message in st.session_state.messages:
@@ -248,6 +256,7 @@ for message in st.session_state.messages:
         if message.get("image"):
             st.image(message["image"], width=260)
         st.markdown(message["content"])
+        show_sources(message.get("sources"))
         show_pictures(message.get("pictures"))
 
 # ---------------- ＋ MENU (analyze a website or a book) ----------------
@@ -599,6 +608,11 @@ if prompt:
                 st.session_state.messages.pop()
             else:
                 reply = {"role": "assistant", "content": answer}
+                # The approved pages the answer cited, as clickable links
+                # (not for a shared page: the app already links that).
+                if not links:
+                    reply["sources"] = cited_sources(answer, retrieved_matches)
+                    show_sources(reply["sources"])
                 # Where a picture helps, show one to three of them under the
                 # answer (from approved sources, each one age-checked).
                 if picture_candidates and not links:
