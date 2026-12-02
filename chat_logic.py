@@ -4,7 +4,8 @@ This file has no Streamlit code, so it can be tested on its own.
 """
 
 import logging
-from urllib.parse import urlparse
+import posixpath
+from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
 
@@ -54,15 +55,69 @@ def get_approved_domains(sources=APPROVED_SOURCES):
     return sorted({domain_of(source) for source in sources} - {""})
 
 
-def is_approved_url(url, approved_domains):
-    """True if the URL is on an approved domain or one of its subdomains."""
+def _clean_path(path):
+    """A URL path the way a browser would read it: lowercase, no `..` tricks."""
+    path = unquote(path or "").lower()
+    path = posixpath.normpath("/" + path.lstrip("/"))
+    return "/" if path in (".", "//") else path.replace("//", "/")
+
+
+def get_path_limits(sources=APPROVED_SOURCES):
+    """Approved sites that are only a section of a website.
+
+    Returns {host: [path, ...]}. A source such as "https://www.bbc.co.uk/bitesize"
+    approves only that part of bbc.co.uk. If the same host is also listed as a
+    whole site (for example "https://www.canada.ca/"), it is not limited.
+    """
+    whole, sections = set(), {}
+    for source in sources:
+        host = domain_of(source)
+        if not host:
+            continue
+        path = _clean_path(urlparse(source).path)
+        # A page ending in .html (canada.ca/en/health-canada.html) is only a
+        # starting point inside a site, not a section on its own.
+        if path == "/" or path.endswith((".html", ".htm")):
+            if path == "/":
+                whole.add(host)
+            continue
+        sections.setdefault(host, set()).add(path)
+    return {host: sorted(paths) for host, paths in sections.items()
+            if host not in whole}
+
+
+PATH_LIMITS = get_path_limits()
+
+
+def _in_section(url, paths):
+    path = _clean_path(urlparse(url).path)
+    return any(path == base or path.startswith(base + "/") for base in paths)
+
+
+def is_approved_url(url, approved_domains, path_limits=None):
+    """True if the URL is on an approved site.
+
+    A domain approves its subdomains too. A site that is approved only as a
+    section (see get_path_limits) approves just that section, on that exact
+    host: bbc.co.uk/bitesize/... passes, bbc.co.uk/news/... does not.
+    """
     domain = domain_of(url)
     if not domain:
         return False
-    return any(
-        domain == approved or domain.endswith("." + approved)
-        for approved in approved_domains
-    )
+    if path_limits is None:
+        path_limits = PATH_LIMITS
+    for approved in approved_domains:
+        if domain != approved and not domain.endswith("." + approved):
+            continue
+        limited = None
+        for host, paths in path_limits.items():
+            if approved == host or approved.endswith("." + host):
+                limited = host, paths
+        if limited is None:
+            return True
+        if domain == limited[0] and _in_section(url, limited[1]):
+            return True
+    return False
 
 
 def _clip(text, limit):
