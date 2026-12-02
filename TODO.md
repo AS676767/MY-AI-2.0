@@ -28,7 +28,7 @@ _(None open right now.)_
 ## Other fixes and polish
 
 - [x] **Define the missing `.main-title` and `.subtitle` CSS.** Now styled for both light and dark mode in `theme.py`.
-- [ ] **Make "Recent conversations" clickable.** Clicking a past chat in the sidebar should reopen it (and save the current chat first, so nothing is lost).
+- [x] **Make "Recent conversations" clickable.** Clicking a past chat in the sidebar should reopen it (and save the current chat first, so nothing is lost). Done: `chat_history.py`. Every chat is listed in the sidebar (newest first, as soon as the first question is asked; the open one is tinted). Clicking one saves the chat on screen and reopens it; going back to a reopened chat updates it instead of saving a copy, and "Clear Current Chat" removes the open chat from the list. The page, book or picture a chat was using is cleared when switching. Chats are kept for the visit only (session), as before.
 - [ ] **Guard against empty answers from the model.** `openai/gpt-oss-120b` is a reasoning model; its thinking counts toward `max_tokens=1000`, so a long think can leave an empty reply. Show a friendly retry message when the answer is empty, and consider raising the limit or setting a lower reasoning effort.
 - [ ] **Remove links the model made up.** After the answer comes back, check every URL in it against the approved-source URLs that were actually sent, and strip any that weren't (a safety net for "never invent sources").
 - [ ] **Show sources as clickable links under each answer.** Keep the citations in the text, and also list the approved pages used in a small "Sources" section so students can open them.
