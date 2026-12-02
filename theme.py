@@ -282,6 +282,34 @@ def build_css(mode):
         line-height: 1;
     }}
 
+    /* Past conversations in the sidebar: quiet, left-aligned, no shadow
+       until hovered; the chat being shown is tinted and bold */
+    [class*="st-key-chat_item_"] button {{
+        justify-content: flex-start;
+        text-align: left;
+        background-color: transparent !important;
+        box-shadow: none;
+        min-height: 2.2rem;
+        padding: 0.25rem 0.6rem;
+    }}
+
+    [class*="st-key-chat_item_"] button:hover {{
+        background-color: {c["surface"]} !important;
+        box-shadow: 0 1px 6px {c["shadow"]};
+    }}
+
+    [class*="st-key-chat_item_"] button p {{
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: left;
+    }}
+
+    [class*="st-key-chat_item_active_"] button {{
+        background-color: {c["bubble_user"]} !important;
+        font-weight: 600;
+    }}
+
     /* The Settings button at the bottom of the sidebar */
     .st-key-settings_menu {{
         margin-top: 1.5rem;

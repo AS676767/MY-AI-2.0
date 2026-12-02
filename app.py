@@ -12,6 +12,15 @@ from chat_logic import (
     trim_history,
 )
 from book_analysis import stream_book_answer
+from link_guard import allowed_source_urls, stream_without_made_up_links
+from source_links import cited_sources, sources_markdown
+from chat_history import (
+    clear_current_chat,
+    conversation_title,
+    open_conversation,
+    save_current_chat,
+    start_new_chat,
+)
 from book_finder import (
     book_found_intro,
     find_and_load_book,
@@ -127,25 +136,15 @@ with st.sidebar:
     st.caption("Your personal AI assistant")
 
     if st.button("＋  New Chat", use_container_width=True):
-        if st.session_state.messages:
-            st.session_state.conversations.append(
-                st.session_state.messages.copy()
-            )
-        st.session_state.messages = []
-        st.session_state.pop("page_context", None)
-        st.session_state.pop("book", None)
-        st.session_state.pop("picture", None)
+        start_new_chat(st.session_state)
         st.rerun()
 
     st.markdown("### Recent conversations")
 
-    for i, conversation in enumerate(
-        reversed(st.session_state.conversations)
-    ):
-        if conversation:
-            title = conversation[0]["content"][:25]
-
-            st.caption(f"💬 {title}")
+    # The list itself is drawn later in the run (see draw_chat_list), once
+    # the student's new question is known, so a brand-new chat shows up in
+    # the list straight away instead of one question late.
+    chat_list_slot = st.container()
 
     # The less-needed controls live in one Settings menu at the bottom, so
     # the sidebar itself stays calm: New Chat and the recent conversations.
@@ -154,10 +153,7 @@ with st.sidebar:
             st.toggle("🌙 Dark mode", key="dark_mode")
 
             if st.button("Clear Current Chat", use_container_width=True):
-                st.session_state.messages = []
-                st.session_state.pop("page_context", None)
-                st.session_state.pop("book", None)
-                st.session_state.pop("picture", None)
+                clear_current_chat(st.session_state)
                 st.rerun()
 
             if tavily is None:
@@ -168,6 +164,28 @@ with st.sidebar:
             if not picture_maker_ready:
                 st.caption("Creating pictures is off (no Cloudflare key).")
             st.caption("Powered by Groq AI")
+
+def draw_chat_list():
+    """Past conversations in the sidebar, newest first. Clicking one reopens
+    it (the chat on screen is saved first, so nothing is lost). The chat on
+    screen is always in the list."""
+    save_current_chat(st.session_state)
+    saved_chats = st.session_state.conversations
+    shown_chat = st.session_state.get("active_conversation")
+    with chat_list_slot:
+        if not saved_chats:
+            st.caption("Your chats will show up here.")
+        for index in reversed(range(len(saved_chats))):
+            title = conversation_title(saved_chats[index])
+            is_shown = index == shown_chat
+            key_kind = "active" if is_shown else "other"
+            if st.button(f"💬 {title}", key=f"chat_item_{key_kind}_{index}",
+                         use_container_width=True,
+                         help="You are in this chat" if is_shown
+                         else "Open this chat"):
+                if open_conversation(st.session_state, index):
+                    st.rerun()
+
 
 # ---------------- MAIN SCREEN ----------------
 
@@ -223,6 +241,13 @@ def show_pictures(pictures):
             st.caption(picture["caption"])
 
 
+def show_sources(sources):
+    """List the approved pages an answer used as clickable links."""
+    text = sources_markdown(sources)
+    if text:
+        st.markdown(text)
+
+
 # Display previous messages
 
 for message in st.session_state.messages:
@@ -231,6 +256,7 @@ for message in st.session_state.messages:
         if message.get("image"):
             st.image(message["image"], width=260)
         st.markdown(message["content"])
+        show_sources(message.get("sources"))
         show_pictures(message.get("pictures"))
 
 # ---------------- ＋ MENU (analyze a website or a book) ----------------
@@ -435,6 +461,7 @@ if prompt:
         user_message["image"] = active_picture["data"]
         active_picture["shown"] = True
     st.session_state.messages.append(user_message)
+    draw_chat_list()
 
     with st.chat_message("user"):
         if user_message.get("image"):
@@ -562,6 +589,13 @@ if prompt:
 
             # The answer appears as it is being written.
             pieces = stream_answer(client, api_messages)
+            # Safety net: any link the model made up (one that wasn't in the
+            # sources it was given) is removed before the student sees it.
+            pieces = stream_without_made_up_links(
+                pieces,
+                allowed_source_urls(
+                    retrieved_matches, st.session_state.get("page_context")),
+            )
             if page_notes is not None:
                 pieces = stream_with_page_notes(pieces, page_notes)
             answer = st.write_stream(pieces)
@@ -574,6 +608,11 @@ if prompt:
                 st.session_state.messages.pop()
             else:
                 reply = {"role": "assistant", "content": answer}
+                # The approved pages the answer cited, as clickable links
+                # (not for a shared page: the app already links that).
+                if not links:
+                    reply["sources"] = cited_sources(answer, retrieved_matches)
+                    show_sources(reply["sources"])
                 # Where a picture helps, show one to three of them under the
                 # answer (from approved sources, each one age-checked).
                 if picture_candidates and not links:
@@ -587,3 +626,6 @@ if prompt:
         except Exception as e:
             st.error(f"Something went wrong: {e}")
             st.session_state.messages.pop()
+
+else:
+    draw_chat_list()

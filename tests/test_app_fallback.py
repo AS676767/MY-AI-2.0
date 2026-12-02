@@ -73,6 +73,29 @@ def test_approved_sources_are_passed_to_the_model():
     assert "https://www.nasa.gov/moon" in system_prompt_sent(groq_client)
 
 
+def test_made_up_links_are_removed_but_real_source_links_stay():
+    answer = ("The Moon orbits Earth. Learn more at https://invented-moon.com/x "
+              "or see [NASA](https://www.nasa.gov/moon).\n\n"
+              "Sources:\n- https://www.nasa.gov/moon\n- https://fake.org/moon\n")
+    groq_client = fake_groq(answer)
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": [
+        {"url": "https://www.nasa.gov/moon", "content": "The Moon orbits Earth."}
+    ]}
+
+    app = run_app(
+        "What is the Moon?", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    shown = app.session_state["messages"][-1]["content"]
+    assert "invented-moon" not in shown and "fake.org" not in shown
+    assert "[NASA](https://www.nasa.gov/moon)" in shown
+    assert "- https://www.nasa.gov/moon" in shown
+    assert "The Moon orbits Earth." in shown
+
+
 def test_missing_tavily_key_falls_back_instead_of_stopping():
     groq_client = fake_groq("Hello! How can I help?")
     env = {"GROQ_API_KEY": "test"}
@@ -141,3 +164,51 @@ def test_error_while_answering_is_shown_and_the_question_is_dropped():
 
     assert len(app.error) == 1
     assert app.session_state["messages"] == []
+
+
+def test_empty_model_reply_shows_a_friendly_message_after_one_retry():
+    groq_client = MagicMock()
+    groq_client.chat.completions.create.side_effect = lambda **kw: iter([])
+    app = run_app(
+        "How do plants eat?", groq_client, MagicMock(),
+        {"GROQ_API_KEY": "test"},
+    )
+
+    assert groq_client.chat.completions.create.call_count == 2
+    assert not app.error
+    assert any("couldn't put an answer together" in w.value
+               for w in app.warning)
+    assert app.session_state["messages"] == []
+
+
+def test_cited_approved_pages_are_listed_as_clickable_sources():
+    groq_client = fake_groq(
+        "The Moon orbits Earth.\n\nSources:\n- https://www.nasa.gov/moon")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": [
+        {"url": "https://www.nasa.gov/moon", "content": "The Moon orbits Earth."}
+    ]}
+
+    app = run_app(
+        "What is the Moon?", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    listed = [m.value for m in app.markdown if m.value.startswith("**Sources**")]
+    assert len(listed) == 1
+    assert "[nasa.gov/moon](https://www.nasa.gov/moon)" in listed[0]
+
+
+def test_general_knowledge_answer_shows_no_sources_list():
+    groq_client = fake_groq("2 + 2 = 4")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": []}
+
+    app = run_app(
+        "What is 2 + 2?", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    assert not [m for m in app.markdown if m.value.startswith("**Sources**")]
