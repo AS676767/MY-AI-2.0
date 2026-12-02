@@ -8,6 +8,7 @@ from chat_logic import (
     build_system_message,
     domain_of,
     get_approved_domains,
+    get_path_limits,
     is_approved_url,
     search_approved_websites,
     stream_answer,
@@ -50,6 +51,68 @@ def test_approved_urls_pass(url):
 ])
 def test_unapproved_urls_fail(url):
     assert not is_approved_url(url, DOMAINS)
+
+
+# ---------- Sources that are only a section of a website ----------
+
+REAL_DOMAINS = get_approved_domains()
+
+
+def test_section_sources_are_limited_to_their_path():
+    limits = get_path_limits()
+    assert limits["bbc.co.uk"] == ["/bitesize"]
+    assert limits["merckmanuals.com"] == ["/home"]
+    assert limits["my.clevelandclinic.org"] == ["/health"]
+    # Whole-site sources (even ones with extra pages listed) are not limited.
+    assert "canada.ca" not in limits
+    assert "ontario.ca" not in limits
+    assert "mayoclinic.org" not in limits
+    assert "nasa.gov" not in limits
+
+
+def test_site_listed_whole_and_as_section_is_not_limited():
+    limits = get_path_limits(["https://a.org/", "https://a.org/kids", "https://b.org/kids"])
+    assert limits == {"b.org": ["/kids"]}
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.bbc.co.uk/bitesize",
+    "https://www.bbc.co.uk/bitesize/topics/z3bq7ty",
+    "https://bbc.co.uk/BiteSize/guides",
+    "https://www.merckmanuals.com/home/heart-and-blood-vessel-disorders",
+    "https://my.clevelandclinic.org/health/diseases/4314-asthma",
+    "https://www.mayoclinic.org/diseases-conditions/flu",
+    "https://www.canada.ca/en/services.html",
+])
+def test_pages_inside_an_approved_section_pass(url):
+    assert is_approved_url(url, REAL_DOMAINS)
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.bbc.co.uk/news/world-123",
+    "https://www.bbc.co.uk/",
+    "https://www.bbc.co.uk/bitesizefake",
+    "https://www.bbc.co.uk/bitesize/../news/a",
+    "https://www.bbc.co.uk/bitesize/%2e%2e/news/a",
+    "https://www.bbc.co.uk//news",
+    "https://news.bbc.co.uk/bitesize",
+    "https://www.bbc.com/bitesize",
+    "https://www.merckmanuals.com/professional/cardiology",
+    "https://my.clevelandclinic.org/patients/billing",
+    "https://clevelandclinic.org/health/x",
+])
+def test_pages_outside_an_approved_section_fail(url):
+    assert not is_approved_url(url, REAL_DOMAINS)
+
+
+def test_search_drops_results_outside_an_approved_section():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [
+        {"url": "https://www.bbc.co.uk/news/world-1", "content": "News story."},
+        {"url": "https://www.bbc.co.uk/bitesize/topics/x", "content": "Revision."},
+    ]}
+    matches = search_approved_websites(tavily, "fractions")
+    assert [m["url"] for m in matches] == ["https://www.bbc.co.uk/bitesize/topics/x"]
 
 
 # ---------- Tavily search ----------
