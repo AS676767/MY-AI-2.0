@@ -1,7 +1,7 @@
 # MY AI 2.0 – TODO
 
 Work through these from top to bottom. One item per pull request.
-Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then Gaurav's other issues (oldest first), then other fixes and polish.
+Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then Gaurav's other issues (oldest first), then friends' issues (oldest first), then other fixes and polish.
 
 ## Urgent request from Gaurav (GitHub issue)
 
@@ -25,6 +25,11 @@ Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then G
 ## Gaurav's other GitHub issues (oldest first)
 
 _(None open right now.)_
+
+## Friends' GitHub issues (oldest first)
+
+- [x] **Use LaTeX for mathematical formulas** (the issue is titled "URGENT", but only Gaurav's issues can be urgent, so it is a normal friend request), requested by Steve-Byte6767AI. Done: `math_format.py`. Every prompt that answers questions (chat, books, uploaded pictures) now asks the model to write formulas in LaTeX between dollar signs (`$x^2$` inside a sentence, `$$...$$` on its own line, money written as `\$5`). Because models sometimes write `\( ... \)` and `\[ ... \]`, which would show as plain text, a small filter fixes those while the answer streams in, so the formula shows as a proper formula and is also saved that way when a past chat is reopened. (#21)
+
 ## Other fixes and polish
 
 - [x] **Define the missing `.main-title` and `.subtitle` CSS.** Now styled for both light and dark mode in `theme.py`.
