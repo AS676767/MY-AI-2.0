@@ -12,6 +12,7 @@ from chat_logic import (
     trim_history,
 )
 from book_analysis import stream_book_answer
+from link_guard import allowed_source_urls, stream_without_made_up_links
 from chat_history import (
     clear_current_chat,
     conversation_title,
@@ -579,6 +580,13 @@ if prompt:
 
             # The answer appears as it is being written.
             pieces = stream_answer(client, api_messages)
+            # Safety net: any link the model made up (one that wasn't in the
+            # sources it was given) is removed before the student sees it.
+            pieces = stream_without_made_up_links(
+                pieces,
+                allowed_source_urls(
+                    retrieved_matches, st.session_state.get("page_context")),
+            )
             if page_notes is not None:
                 pieces = stream_with_page_notes(pieces, page_notes)
             answer = st.write_stream(pieces)
