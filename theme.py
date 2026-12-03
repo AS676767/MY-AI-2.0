@@ -25,6 +25,10 @@ LIGHT = {
     "shadow": "rgba(32, 41, 56, 0.10)",
     "accent": "#4338ca",          # links, focus rings
     "code_bg": "#eef1f6",
+    "switch_off": "#7e8799",      # dark-mode switch: track when off
+    "switch_ring": "#566174",     # ... and its clear outline
+    "switch_thumb": "#ffffff",    # ... round knob (off)
+    "switch_thumb_on": "#ffffff", # ... round knob (on)
     "scheme": "light",
 }
 
@@ -41,6 +45,10 @@ DARK = {
     "shadow": "rgba(0, 0, 0, 0.45)",
     "accent": "#9aa5ff",
     "code_bg": "#222736",
+    "switch_off": "#7d879b",
+    "switch_ring": "#c3cad8",
+    "switch_thumb": "#ffffff",
+    "switch_thumb_on": "#0f1117",
     "scheme": "dark",
 }
 
@@ -345,6 +353,34 @@ def build_css(mode):
         color: {c["text"]} !important;
         border: none !important;
         border-radius: 12px;
+    }}
+
+    /* Switches (the dark-mode switch): a clear outline and a darker "off"
+       track, so the switch is easy to see on the pale menu. The ring is a
+       shadow, not a border line. Streamlit gives no stable class names for
+       the track, so it is found as the first box inside the switch's label. */
+    label:has(input[role="switch"]) > div:first-of-type {{
+        background-color: {c["switch_off"]} !important;
+        box-shadow: 0 0 0 2px {c["switch_ring"]} !important;
+        border: none !important;
+    }}
+
+    label:has(input[role="switch"]) > div:first-of-type > div {{
+        background-color: {c["switch_thumb"]} !important;
+    }}
+
+    label:has(input[role="switch"]:checked) > div:first-of-type {{
+        background-color: {c["accent"]} !important;
+        box-shadow: 0 0 0 2px {c["accent"]} !important;
+    }}
+
+    label:has(input[role="switch"]:checked) > div:first-of-type > div {{
+        background-color: {c["switch_thumb_on"]} !important;
+    }}
+
+    label:has(input[role="switch"]:focus-visible) > div:first-of-type {{
+        outline: 2px solid {c["accent"]} !important;
+        outline-offset: 3px;
     }}
 
     /* Code and notices */
