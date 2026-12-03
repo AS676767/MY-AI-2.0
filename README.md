@@ -1,5 +1,73 @@
-# MY-AI-2.0
-Better AI than 1.0 with filtered RAG
+# MY AI 2.0
+
+MY AI is a friendly study helper for students, built with [Streamlit](https://streamlit.io/). Students ask a question and MY AI answers clearly, using pages from a list of **approved websites** (`approved_sources.py`) and linking the pages it used. Everything is kept suitable for students.
+
+## What it can do
+
+- **Answer questions from approved sources**, with clickable "Sources" links and sometimes a picture from the source. Simple everyday questions with no matching source are answered from general knowledge, with a short note saying so. Current news and medical, legal or financial advice are sent to a trusted source or trusted adult.
+- **Analyze any website** a student pastes (after an age check).
+- **Analyze a book**: upload a PDF, EPUB or Word file, paste text, or just name a book (public-domain books are found for free).
+- **Ask about a picture** that a student uploads.
+- **Create pictures** from a description (needs a free Cloudflare key).
+- **Dark mode**, past conversations in the sidebar, and maths shown as proper formulas.
+
+Each feature is described in its own section below.
+
+## Which services it uses
+
+| Service | What for | Key | Needed? |
+| --- | --- | --- | --- |
+| [Groq](https://console.groq.com/keys) | Normal answers, age checks, fallbacks (model `openai/gpt-oss-120b`) | `GROQ_API_KEY` | **Yes** |
+| [Tavily](https://app.tavily.com/) | Searching the approved websites | `TAVILY_API_KEY` | Recommended. Without it MY AI answers from general knowledge only |
+| [Google Gemini](https://aistudio.google.com/apikey) (free tier) | Long books and understanding pictures | `GEMINI_API_KEY` | Optional. Without it Groq is used instead |
+| [Cloudflare Workers AI](https://dash.cloudflare.com/sign-up) (free) | Creating pictures | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | Optional. Without them the Create tab is hidden |
+
+Model names are all in `ai_config.py`, so they are easy to change.
+
+## Run it on your own computer
+
+1. Install [Python 3.11 or newer](https://www.python.org/downloads/).
+2. Download the code: `git clone https://github.com/AS676767/MY-AI-2.0.git` and open the folder.
+3. Install the packages: `pip install -r requirements.txt` (the first time can take several minutes, because the book fallback uses `sentence-transformers`).
+4. Make a file called `.streamlit/secrets.toml` with your keys (see [Secrets](#secrets) below). This file is ignored by git, so it is never uploaded.
+5. Start the app: `streamlit run app.py`, then open the address it prints (usually http://localhost:8501).
+
+Keys can also be set as environment variables with the same names (for example `export GROQ_API_KEY=...`); if a name is in both places, the Streamlit secret is used.
+
+## Put it on the internet (Streamlit Community Cloud)
+
+1. Make sure the code is on GitHub (this repository).
+2. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub and press **Create app**.
+3. Pick the repository `AS676767/MY-AI-2.0`, the branch `main` and the main file `app.py`.
+4. Open **Advanced settings → Secrets** and paste your keys, written as in [Secrets](#secrets). Press **Deploy**.
+5. Later, change keys under **⋮ → Settings → Secrets**; the app restarts by itself. The app also updates by itself whenever `main` changes on GitHub, so **merging a pull request is how new features go live**.
+
+If the app is slow to start the first time, that is the packages installing. Chats, books and pictures are kept only for the visit (the session), not saved on a server.
+
+## Secrets
+
+Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally). Never put keys in the code or in GitHub.
+
+```
+GROQ_API_KEY = "..."
+TAVILY_API_KEY = "..."
+GEMINI_API_KEY = "..."   # optional: books and pictures; free key from https://aistudio.google.com/apikey
+CLOUDFLARE_ACCOUNT_ID = "..."   # optional: creating pictures (see "How to get the free Cloudflare key")
+CLOUDFLARE_API_TOKEN = "..."    # optional: creating pictures
+```
+
+## Where things are in the code
+
+| File | What it does |
+| --- | --- |
+| `app.py` | The Streamlit page: chat, sidebar and the ＋ menu |
+| `approved_sources.py`, `chat_logic.py` | The approved list, the search and the prompts for answers |
+| `web_reader.py`, `safety.py` | Reading a public web page safely, and the age-appropriateness checks |
+| `book_reader.py`, `book_finder.py`, `book_analysis.py`, `rag.py` | Books: reading files, finding public-domain books, answering questions |
+| `vision_analysis.py`, `answer_images.py`, `picture_maker.py` | Uploaded pictures, pictures in answers, creating pictures |
+| `gemini_client.py`, `ai_config.py` | Talking to Gemini, and the model names and limits |
+| `theme.py`, `chat_history.py`, `link_guard.py`, `source_links.py`, `math_format.py` | Look and feel, past chats, link checks, Sources list, formulas |
+| `tests/` | Automatic tests |
 
 ## Running the tests
 
@@ -8,7 +76,8 @@ pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use fake Groq and Tavily clients, so no API keys are needed.
+The tests use fake Groq, Tavily, Gemini and picture services, so no API keys are needed and nothing is sent over the internet.
+
 
 ## Dark mode
 
@@ -89,15 +158,3 @@ Write in the chat, for example *draw a friendly dragon* or *create a picture of 
 5. Open the app: the **＋** menu now has a **🎨 Create** tab. Try *draw a friendly dragon*.
 
 Never put these keys in the code or in GitHub. For local use, put the same two lines in `.streamlit/secrets.toml` (which is not uploaded to GitHub).
-
-## Secrets
-
-Add these in Streamlit Community Cloud under **Manage app → Settings → Secrets** (or in `.streamlit/secrets.toml` locally):
-
-```
-GROQ_API_KEY = "..."
-TAVILY_API_KEY = "..."
-GEMINI_API_KEY = "..."   # optional: books and pictures; free key from https://aistudio.google.com/apikey
-CLOUDFLARE_ACCOUNT_ID = "..."   # optional: creating pictures (see "How to get the free Cloudflare key")
-CLOUDFLARE_API_TOKEN = "..."    # optional: creating pictures
-```

@@ -17,6 +17,7 @@ import re
 
 import book_reader
 import chat_logic
+from math_format import MATH_RULES
 from gemini_client import (
     BUSY_MESSAGE,
     GeminiBusy,
@@ -91,6 +92,9 @@ ABOUT_INSTRUCTIONS = (
     "- Keep everything safe and appropriate for students. You don't need to "
     "add a note about copyright; the app adds one."
 )
+
+BOOK_INSTRUCTIONS += "\n\n" + MATH_RULES
+ABOUT_INSTRUCTIONS += "\n\n" + MATH_RULES
 
 
 def about_messages(book, history, question):

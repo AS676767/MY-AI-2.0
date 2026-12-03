@@ -19,6 +19,7 @@ import logging
 from dataclasses import dataclass
 
 import chat_logic
+from math_format import MATH_RULES
 from ai_config import GEMINI_VISION_MODELS, GROQ_VISION_MODELS
 from gemini_client import (
     BUSY_MESSAGE,
@@ -74,6 +75,8 @@ VISION_INSTRUCTIONS = (
     "turns out to be unsuitable for students, politely say you can't help "
     "with it."
 )
+
+VISION_INSTRUCTIONS += "\n\n" + MATH_RULES
 
 
 class PictureError(Exception):

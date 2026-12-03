@@ -5,6 +5,7 @@ from groq import Groq
 from tavily import TavilyClient
 from ai_config import IMAGE_GEN_MAX_PER_SESSION, IMAGE_GEN_MAX_REQUEST_CHARS
 from answer_images import get_answer_pictures
+from friendly_errors import report_error
 from chat_logic import (
     build_system_message,
     search_approved_with_images,
@@ -12,6 +13,7 @@ from chat_logic import (
     trim_history,
 )
 from book_analysis import stream_book_answer
+from math_format import stream_with_math_delimiters
 from link_guard import allowed_source_urls, stream_without_made_up_links
 from source_links import cited_sources, sources_markdown
 from chat_history import (
@@ -532,7 +534,7 @@ if prompt:
                     active_book, prompt, history, gemini, client)
                 if book_intro:
                     pieces = with_intro(book_intro, pieces)
-                answer = st.write_stream(pieces)
+                answer = st.write_stream(stream_with_math_delimiters(pieces))
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
@@ -545,8 +547,9 @@ if prompt:
             if active_picture and not links:
                 # A picture is loaded: answer about it (Gemini, else Groq).
                 history = trim_history(st.session_state.messages[:-1])
-                answer = st.write_stream(stream_picture_answer(
-                    active_picture, prompt, history, gemini, client))
+                answer = st.write_stream(stream_with_math_delimiters(
+                    stream_picture_answer(
+                        active_picture, prompt, history, gemini, client)))
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
@@ -598,7 +601,7 @@ if prompt:
             )
             if page_notes is not None:
                 pieces = stream_with_page_notes(pieces, page_notes)
-            answer = st.write_stream(pieces)
+            answer = st.write_stream(stream_with_math_delimiters(pieces))
 
             if not str(answer).strip():
                 st.warning(
@@ -624,7 +627,8 @@ if prompt:
                 st.session_state.messages.append(reply)
 
         except Exception as e:
-            st.error(f"Something went wrong: {e}")
+            # Details go to the log; the student sees a simple message.
+            st.error(report_error(e))
             st.session_state.messages.pop()
 
 else:

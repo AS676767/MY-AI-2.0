@@ -8,6 +8,7 @@ import posixpath
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
+from math_format import MATH_RULES
 
 logger = logging.getLogger(__name__)
 
@@ -419,6 +420,7 @@ def build_system_message(matches, page=None):
         "You are MY AI, a friendly, patient helper for students. "
         "Always use clear, age-appropriate language.\n\n"
         f"{ANSWER_STYLE_RULES}\n\n"
+        f"{MATH_RULES}\n\n"
         "Where your information comes from:\n"
         "1. If the APPROVED SOURCE INFORMATION below answers the question, "
         "answer from it and list the source URLs you used at the end under "
