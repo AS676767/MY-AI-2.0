@@ -35,6 +35,30 @@ def test_text_is_readable_in_both_modes():
         assert contrast(palette["muted"], palette["glow"]) >= 4.5
 
 
+def test_dark_mode_switch_is_easy_to_see_in_both_modes():
+    """The 'off' track used to be very pale on the light menu. Its fill and its
+    outline must stand out (at least 3:1, the usual minimum for controls)."""
+    for palette in (LIGHT, DARK):
+        for background in ("surface", "sidebar_bg"):
+            assert contrast(palette["switch_off"], palette[background]) >= 3
+            assert contrast(palette["switch_ring"], palette[background]) >= 3
+        # The knob must show up against the track, in both positions.
+        assert contrast(palette["switch_thumb"], palette["switch_off"]) >= 3
+        assert contrast(palette["switch_thumb_on"], palette["accent"]) >= 3
+        assert contrast(palette["accent"], palette["surface"]) >= 3
+
+
+def test_switch_css_is_outside_stapp_because_menus_open_in_a_separate_layer():
+    for mode in ("light", "dark"):
+        css = build_css(mode)
+        c = get_palette(mode)
+        assert 'input[role="switch"]' in css
+        assert c["switch_off"] in css and c["switch_ring"] in css
+        # Menus (popovers) are drawn outside .stApp, so the rule must not need it.
+        assert ".stApp label:has(input[role=\"switch\"]" not in css
+        assert "1px solid" not in css
+
+
 def test_dark_and_light_are_really_different():
     assert luminance(DARK["bg"]) < 0.1
     assert luminance(LIGHT["bg"]) > 0.9
