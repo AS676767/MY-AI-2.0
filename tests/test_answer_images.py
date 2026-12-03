@@ -248,11 +248,31 @@ ANSWER = "The Moon orbits Earth. Sources: https://www.nasa.gov/moon"
 
 
 def run_pipeline(candidates, picks_reply, verdicts, answer=ANSWER, gemini=None):
+    """Run the whole picture pipeline with fake downloads and age checks.
+
+    `verdicts` is either a list (one verdict per picture, in the order the
+    candidates are listed) or a dict {picture address: verdict}. Either way a
+    picture's verdict is decided by WHICH picture is checked, never by which
+    check happens to finish first (the pictures are checked in parallel).
+    """
     groq = groq_replying(picks_reply)
-    verdict_iter = iter(verdicts)
+    if not isinstance(verdicts, dict):
+        verdicts = {item["url"]: verdict
+                    for item, verdict in zip(candidates, verdicts)}
+    real_download = ai.download_picture
+
+    def download_and_label(url):
+        picture = real_download(url)
+        picture.name = url          # lets the fake check know which one it got
+        return picture
+
+    def verdict_for(_gemini, _groq, picture, **_kwargs):
+        return verdicts[picture.name]
+
     with allow_network(), fake_download(), \
+         patch.object(ai, "download_picture", side_effect=download_and_label), \
          patch.object(ai, "check_picture_age_appropriate",
-                      side_effect=lambda *a, **k: next(verdict_iter)) as check:
+                      side_effect=verdict_for) as check:
         shown = ai.get_answer_pictures(groq, gemini, "What is the Moon?",
                                        answer, candidates)
     return shown, check
@@ -265,8 +285,27 @@ def test_only_suitable_pictures_are_shown_with_credits():
     assert len(shown) == 2
     assert all(item["data"][:2] == b"\xff\xd8" for item in shown)   # JPEG bytes
     assert "nasa.gov" in shown[0]["caption"]
+    # Shown in the order the model picked them, with the unsuitable one gone.
     assert "https://www.nasa.gov/a.jpg" in shown[0]["caption"]
+    assert "https://www.nasa.gov/c.jpg" in shown[1]["caption"]
     assert check.call_args.kwargs["groq_first"] is True
+
+
+def test_pictures_keep_the_models_order_even_if_the_first_is_checked_last():
+    import time
+    cands = [candidate(url=f"https://www.nasa.gov/{n}.jpg") for n in "abc"]
+    real = ai._prepare_and_check
+
+    def slow_first(item, gemini, groq):
+        if item["url"].endswith("/a.jpg"):
+            time.sleep(0.3)         # the first picture finishes last
+        return real(item, gemini, groq)
+
+    with patch.object(ai, "_prepare_and_check", side_effect=slow_first):
+        shown, _ = run_pipeline(cands, '{"pick": [1, 2, 3]}', [OK, OK, OK])
+    order = [item["caption"] for item in shown]
+    assert [("/a.jpg" in c, "/b.jpg" in c, "/c.jpg" in c) for c in order] == [
+        (True, False, False), (False, True, False), (False, False, True)]
 
 
 def test_unchecked_pictures_are_skipped_fail_closed():
