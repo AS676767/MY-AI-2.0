@@ -5,6 +5,7 @@ from groq import Groq
 from tavily import TavilyClient
 from ai_config import IMAGE_GEN_MAX_PER_SESSION, IMAGE_GEN_MAX_REQUEST_CHARS
 from answer_images import get_answer_pictures
+from friendly_errors import report_error
 from chat_logic import (
     build_system_message,
     search_approved_with_images,
@@ -626,7 +627,8 @@ if prompt:
                 st.session_state.messages.append(reply)
 
         except Exception as e:
-            st.error(f"Something went wrong: {e}")
+            # Details go to the log; the student sees a simple message.
+            st.error(report_error(e))
             st.session_state.messages.pop()
 
 else:
