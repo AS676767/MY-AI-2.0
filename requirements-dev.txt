@@ -1,1 +1,2 @@
-pytest
+# Only needed for running the tests (not for the website).
+pytest==9.2.0

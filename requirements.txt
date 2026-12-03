@@ -1,15 +1,17 @@
-
-streamlit
-groq
-beautifulsoup4
-requests
-trafilatura
-chromadb
-sentence-transformers
-lxml_html_clean
-tavily-python
-google-genai
-pypdf
-ebooklib
-python-docx
-pillow
+# Exact versions that were tested together (December 2026).
+# Pinned so the site cannot break just because a library published a new release.
+# To update on purpose: change a number, run `pytest`, then try the site.
+streamlit==1.68.0
+groq==1.7.0
+tavily-python==0.8.5
+google-genai==3.7.0
+requests==2.34.2
+beautifulsoup4==4.15.0
+trafilatura==2.4.0
+lxml_html_clean==0.4.7
+pillow==13.0.0
+pypdf==7.2.0
+EbookLib==0.21
+python-docx==1.2.0
+chromadb==1.5.9
+sentence-transformers==6.3.0
