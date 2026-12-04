@@ -101,6 +101,7 @@ APPROVED_SOURCES = [
     "https://www.britishmuseum.org/",
     "https://www.loc.gov/",
     "https://www.amnh.org/",
+    "https://www.fandom.com/",
 
     # Student-friendly educational websites
     "https://www.khanacademy.org/",
