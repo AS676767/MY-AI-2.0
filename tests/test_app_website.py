@@ -149,3 +149,44 @@ def test_a_short_follow_up_is_searched_together_with_the_earlier_question():
     assert queries[0] == "What is photosynthesis?"
     assert queries[1].startswith("What is photosynthesis?") and \
         queries[1].endswith("Why?")
+
+
+def test_a_shared_page_can_be_removed_and_is_then_no_longer_used():
+    groq_client = fake_groq("Volcanoes are openings in the Earth.")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": []}
+    with patch.dict(os.environ, ENV, clear=False), \
+         patch("groq.Groq", return_value=groq_client), \
+         patch("tavily.TavilyClient", return_value=tavily_client), \
+         patch("web_reader.fetch_page", return_value=PAGE), \
+         patch("web_reader.check_text_age_appropriate", return_value="ok"):
+        app = AppTest.from_file(APP_PATH, default_timeout=30)
+        app.run()
+        app.chat_input[0].set_value("https://example.com/volcano").run()
+        assert "page_context" in app.session_state
+        assert any("All about volcanoes" in i.value for i in app.info)
+
+        [b for b in app.button if b.label == "Remove the page"][0].click().run()
+        assert "page_context" not in app.session_state
+        assert not any("Talking about the page" in i.value for i in app.info)
+
+        app.chat_input[0].set_value("What is 2 + 2?").run()
+    assert not app.error
+    assert "hot rock reaches the surface" not in system_prompt(groq_client)
+
+
+def test_no_page_banner_without_a_shared_page():
+    app, *_ = run("What is 2 + 2?", fake_groq("4"))
+    assert not any("Talking about the page" in i.value for i in app.info)
+    assert "Remove the page" not in [b.label for b in app.button]
+
+
+def test_page_label_is_plain_text_and_short():
+    from web_reader import page_label
+    evil = {"title": "Cool [click](https://evil.example) **page** $x$ <b>"}
+    label = page_label(evil)
+    assert "](" not in label and "*" not in label and "$" not in label
+    assert "<" not in label and "evil.example" in label  # shown as plain words
+    assert len(page_label({"title": "x" * 500})) <= 80
+    assert page_label({"title": ""}) == "a web page"
+    assert page_label(None) == "a web page"
