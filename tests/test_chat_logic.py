@@ -495,3 +495,44 @@ def test_prompt_tells_the_model_not_to_guess_or_make_things_up():
     assert "mistaken idea" in content                 # correct false premises
     assert "say only what the sources say" in content
     assert "don't cover" in content                   # say what is missing
+
+
+# ---------- No search for small talk ----------
+
+from chat_logic import is_small_talk, search_approved_with_images  # noqa: E402
+
+
+@pytest.mark.parametrize("message", [
+    "hi", "Hello!", "hey there", "Hi, MY AI!", "good morning", "Thanks!",
+    "thank you so much", "thanks a lot", "Thank you very much!", "ok", "Okay.",
+    "got it", "bye", "See you later", "how are you?", "What's up?",
+    "who are you?", "What can you do?", "what’s your name", "", "   ", "👍",
+])
+def test_small_talk_is_recognised(message):
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
+    "why is the sky blue?", "thanks, but why is the sky blue?",
+    "hi, what is photosynthesis?", "What is 2 + 2?", "who are the Beatles?",
+    "who was Marie Curie", "what can you do with fractions?",
+    "help me with my math homework: 3x + 2 = 11", "why?", "yes", "no",
+    "Tell me about the moon", "how are volcanoes formed?",
+])
+def test_real_questions_are_not_small_talk(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", ["hi", "Thanks!", "who are you?"])
+def test_small_talk_does_not_use_a_search(message):
+    tavily = MagicMock()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
+
+
+def test_a_real_question_with_a_greeting_is_still_searched():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": []}
+    search_approved_websites(tavily, "Hi! What is the Moon made of?")
+    tavily.search.assert_called_once()
