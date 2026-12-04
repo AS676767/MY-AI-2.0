@@ -3,8 +3,10 @@
 This file has no Streamlit code, so it can be tested on its own.
 """
 
+import datetime
 import logging
 import posixpath
+import re
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
@@ -16,16 +18,22 @@ logger = logging.getLogger(__name__)
 CHAT_MODEL = "openai/gpt-oss-120b"
 # This is a "reasoning" model: its thinking counts toward the limit, so the
 # limit is generous to leave room for a full answer after the thinking.
-MAX_ANSWER_TOKENS = 4000
+MAX_ANSWER_TOKENS = 6000
 # How hard the model thinks before it writes ("low", "medium" or "high").
-# "low" keeps answers quick and leaves room for the written answer, so a long
-# think can't use up the limit and leave an empty reply.
-REASONING_EFFORT = "low"
+# "low" was fast but made too many mistakes (maths, science, details), so it
+# is "medium" now. The limit above leaves room for the thinking AND a full
+# answer, and an empty reply is retried (see EMPTY_ANSWER_RETRIES).
+REASONING_EFFORT = "medium"
 # If the model still comes back empty, ask once more before giving up.
 EMPTY_ANSWER_RETRIES = 1
 
 SEARCH_MAX_RESULTS = 6          # pages asked from Tavily
 SEARCH_CHUNKS_PER_SOURCE = 3    # best passages Tavily returns per page
+# Tavily scores every result from 0 to 1 for how well it matches the question.
+# A weak match is dropped: a page that is only loosely about the question
+# pushed the model into answering from the wrong material.
+SEARCH_MIN_SCORE = 0.3
+SEARCH_QUERY_MAX_CHARS = 380    # Tavily accepts at most 400 characters
 PAGE_EXCERPT_CHARS = 2500       # longest piece of full page text kept per source
 TOTAL_SOURCE_CHARS = 14000      # most source text ever sent to the model
 
@@ -199,7 +207,72 @@ def _approved_images(results, approved_domains):
     return kept[:MAX_IMAGE_CANDIDATES]
 
 
-def _search(tavily_client, question, max_results, with_images):
+_FOLLOW_UP_STARTS = (
+    "and ", "but ", "so ", "then ", "also ", "what about", "how about",
+    "what else", "tell me more", "more ", "how come", "an example",
+    "give me an example", "for example", "can you give me an example",
+    "could you give me an example", "another ",
+)
+_QUESTION_WORDS = {"why", "how", "what", "who", "when", "where"}
+_REFERRING_WORDS = {
+    "it", "its", "that", "this", "they", "them", "their", "those", "these",
+    "he", "she", "him", "her",
+}
+
+
+def _looks_like_follow_up(question):
+    """True for a message that can't be understood without the chat before it.
+
+    "Why?", "and the second one?" or "how does it work?" mean nothing to a
+    search engine on their own. A complete question such as "Define osmosis"
+    is not a follow-up.
+    """
+    text = question.strip().lower()
+    words = re.findall(r"[a-z0-9']+", text)
+    if not words:
+        return False
+    if len(words) <= 2 and words[0] in _QUESTION_WORDS:
+        return True
+    if text.startswith(_FOLLOW_UP_STARTS) and len(words) <= 10:
+        return True
+    return len(words) <= 8 and bool(_REFERRING_WORDS & set(words))
+
+
+def build_search_query(question, history=None):
+    """The text sent to the search engine for a question.
+
+    A complete question is searched as it is. A short follow-up such as
+    "why?" or "how does it work?" gets the student's previous question put in
+    front of it, so the search is about the right topic. `history` is the chat
+    before this question.
+    """
+    question = " ".join(str(question or "").split())
+    if not history or not _looks_like_follow_up(question):
+        return question[:SEARCH_QUERY_MAX_CHARS]
+
+    previous = ""
+    for message in reversed(history):
+        if (isinstance(message, dict) and message.get("role") == "user"
+                and str(message.get("content", "")).strip()):
+            previous = " ".join(str(message["content"]).split())
+            break
+    if not previous or previous == question:
+        return question[:SEARCH_QUERY_MAX_CHARS]
+    room = SEARCH_QUERY_MAX_CHARS - len(question) - 1
+    if room < 20:
+        return question[:SEARCH_QUERY_MAX_CHARS]
+    return f"{_clip(previous, room - 2)} {question}"[:SEARCH_QUERY_MAX_CHARS]
+
+
+def _good_enough(result):
+    """False for a search result that Tavily scored as a weak match."""
+    score = result.get("score")
+    if isinstance(score, bool) or not isinstance(score, (int, float)):
+        return True              # no score given: don't guess, keep it
+    return score >= SEARCH_MIN_SCORE
+
+
+def _search(tavily_client, question, max_results, with_images, history=None):
     """One Tavily search. Returns (approved text results, picture candidates).
 
     Never raises: if Tavily is missing, fails, or returns something odd,
@@ -210,7 +283,7 @@ def _search(tavily_client, question, max_results, with_images):
 
     approved_domains = get_approved_domains()
     options = dict(
-        query=question,
+        query=build_search_query(question, history),
         search_depth="advanced",
         max_results=max_results,
         chunks_per_source=SEARCH_CHUNKS_PER_SOURCE,
@@ -242,7 +315,7 @@ def _search(tavily_client, question, max_results, with_images):
         if not isinstance(result, dict) or budget <= 0:
             continue
         url = result.get("url", "")
-        if not is_approved_url(url, approved_domains):
+        if not is_approved_url(url, approved_domains) or not _good_enough(result):
             continue
         text = _clip(_source_text(result), budget)
         if text:
@@ -255,24 +328,30 @@ def _search(tavily_client, question, max_results, with_images):
     return approved_results, images
 
 
-def search_approved_websites(tavily_client, question, max_results=SEARCH_MAX_RESULTS):
+def search_approved_websites(tavily_client, question,
+                             max_results=SEARCH_MAX_RESULTS, history=None):
     """Search approved websites with Tavily (in-depth search).
+
+    `history` (the chat before the question) lets a short follow-up like
+    "why?" be searched in context.
 
     Never raises: if Tavily is missing, fails, or returns something odd,
     an empty list is returned so the app can fall back to general knowledge.
     """
-    return _search(tavily_client, question, max_results, with_images=False)[0]
+    return _search(tavily_client, question, max_results, with_images=False,
+                   history=history)[0]
 
 
 def search_approved_with_images(tavily_client, question,
-                                max_results=SEARCH_MAX_RESULTS):
+                                max_results=SEARCH_MAX_RESULTS, history=None):
     """Like search_approved_websites, but also returns picture candidates.
 
     Returns (matches, images). Each image is {"url", "description", "page",
     "approved_host"}. The same single Tavily search is used, so showing
     pictures costs no extra searches. Never raises.
     """
-    return _search(tavily_client, question, max_results, with_images=True)
+    return _search(tavily_client, question, max_results, with_images=True,
+                   history=history)
 
 
 def trim_history(messages, max_messages=HISTORY_MAX_MESSAGES,
@@ -383,6 +462,23 @@ ANSWER_STYLE_RULES = (
 )
 
 
+ACCURACY_RULES = (
+    "How to get answers right (accuracy matters more than speed):\n"
+    "- Think the question through before you answer. For math, science "
+    "calculations and logic puzzles, work out each step carefully and check "
+    "the result before you state it.\n"
+    "- Answer exactly what was asked. Double-check names, dates, numbers, "
+    "units and spellings.\n"
+    "- Use the conversation so far: a short message like \"why?\" or \"what "
+    "about the other one?\" refers to the earlier messages.\n"
+    "- If you are not sure about a fact, say so briefly instead of guessing. "
+    "Never make up a number, date, name, quote or source.\n"
+    "- Source information is only worth using when it really answers the "
+    "question. If a source is about something else, or only partly helps, "
+    "ignore the parts that don't fit and don't cite it."
+)
+
+
 def build_page_section(page):
     """System-prompt text for a web page the student shared (or None)."""
     if not page:
@@ -408,7 +504,7 @@ def build_page_section(page):
     )
 
 
-def build_system_message(matches, page=None):
+def build_system_message(matches, page=None, today=None):
     """System message telling the model how to answer.
 
     Approved sources come first and are cited. If they don't answer the
@@ -416,9 +512,12 @@ def build_system_message(matches, page=None):
     general knowledge, with a short note saying so. When the student shared
     a web page, its text is added too (see build_page_section).
     """
+    today = today or datetime.date.today()
     content = (
         "You are MY AI, a friendly, patient helper for students. "
-        "Always use clear, age-appropriate language.\n\n"
+        "Always use clear, age-appropriate language. "
+        f"Today's date is {today.strftime('%B %d, %Y').replace(' 0', ' ')}.\n\n"
+        f"{ACCURACY_RULES}\n\n"
         f"{ANSWER_STYLE_RULES}\n\n"
         f"{MATH_RULES}\n\n"
         "Where your information comes from:\n"
@@ -426,10 +525,14 @@ def build_system_message(matches, page=None):
         "answer from it and list the source URLs you used at the end under "
         "'Sources:'. Only cite URLs that appear in the information below.\n"
         "2. If the approved sources do not answer the question (or there are "
-        "none), you may still answer simple, common-knowledge questions from "
-        "your own general knowledge: basic facts, definitions, math, everyday "
-        "science and how-to basics. When you do, do not list any sources or "
-        "links, and end your answer with this exact note on its own line:\n"
+        "none), you may still answer questions that well-established, "
+        "school-level knowledge covers, from your own general knowledge: "
+        "facts, definitions, math, science, history, geography, language and "
+        "grammar, well-known books, and how-to basics. If the sources answer "
+        "only part of the question, use them for that part and your general "
+        "knowledge for the rest. When any of the answer comes from general "
+        "knowledge, do not list sources you did not use, and end your answer "
+        "with this exact note on its own line:\n"
         f"{GENERAL_KNOWLEDGE_NOTE}\n"
         "For greetings or small talk, just reply warmly; no note is needed.\n"
         "3. Never invent sources, URLs, quotes or facts, and never say "

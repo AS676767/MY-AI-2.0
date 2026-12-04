@@ -579,7 +579,9 @@ if prompt:
                     # Never raises: a Tavily error or empty result just means
                     # no approved sources, so the model uses general knowledge.
                     retrieved_matches, picture_candidates = (
-                        search_approved_with_images(tavily, prompt))
+                        search_approved_with_images(
+                            tavily, prompt,
+                            history=st.session_state.messages[:-1]))
 
             system_message = build_system_message(
                 retrieved_matches, page=st.session_state.get("page_context")
