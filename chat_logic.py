@@ -269,6 +269,47 @@ def build_search_query(question, history=None):
     return f"{_clip(previous, room - 2)} {question}"[:SEARCH_QUERY_MAX_CHARS]
 
 
+# Messages that are only a greeting, thanks, a goodbye or a question about MY AI
+# itself. Searching the approved websites for them wastes the free Tavily
+# allowance (an "advanced" search costs 2 credits), slows the reply down, and
+# can pull random pages into a friendly "hi".
+_SMALL_TALK_FILLER = {
+    "my", "ai", "there", "so", "much", "a", "lot", "very", "again", "really",
+    "please", "everyone", "friend", "buddy", "pal",
+}
+_SMALL_TALK = {
+    "hi", "hello", "hey", "hiya", "howdy", "yo", "greetings",
+    "good morning", "good afternoon", "good evening", "good night",
+    "thanks", "thank you", "thx", "ty", "cheers",
+    "bye", "goodbye", "see ya", "see you", "see you later", "cya",
+    "ok", "okay", "cool", "great", "nice", "awesome", "got it", "i see",
+    "i get it", "sounds good", "wow", "lol", "haha",
+    "how are you", "how are you doing", "how is it going",
+    "hows it going", "what's up", "whats up", "sup",
+    "who are you", "what are you", "what is your name",
+    "what's your name", "whats your name", "what can you do",
+    "what do you do", "help", "help me",
+}
+
+
+def is_small_talk(question):
+    """True for a message that is only a greeting, thanks or small talk.
+
+    Deliberately strict: the WHOLE message has to be small talk, so "thanks,
+    but why is the sky blue?" is still a real question and is searched.
+    A message with nothing to search for at all (empty, or only emoji) counts
+    too.
+    """
+    text = str(question or "").lower().replace("’", "'")
+    words = re.findall(r"[a-z0-9']+", text)
+    if len(words) > 8:
+        return False
+    if not words:
+        return True
+    kept = [word for word in words if word not in _SMALL_TALK_FILLER]
+    return not kept or " ".join(kept) in _SMALL_TALK
+
+
 def _good_enough(result):
     """False for a search result that Tavily scored as a weak match."""
     score = result.get("score")
@@ -284,6 +325,10 @@ def _search(tavily_client, question, max_results, with_images, history=None):
     empty lists come back so the app can fall back to general knowledge.
     """
     if tavily_client is None:
+        return [], []
+    if is_small_talk(question):
+        # "hi", "thanks", "who are you": nothing to look up, so no search
+        # (saves the free Tavily allowance and makes the reply faster).
         return [], []
 
     approved_domains = get_approved_domains()

@@ -212,3 +212,18 @@ def test_general_knowledge_answer_shows_no_sources_list():
 
     assert not app.error
     assert not [m for m in app.markdown if m.value.startswith("**Sources**")]
+
+
+def test_a_greeting_is_answered_without_searching():
+    groq_client = fake_groq("Hello! How can I help you today?")
+    tavily_client = MagicMock()
+    tavily_client.search.return_value = {"results": []}
+
+    app = run_app(
+        "Hi!", groq_client, tavily_client,
+        {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"},
+    )
+
+    assert not app.error
+    assert any("Hello! How can I help" in m.value for m in app.markdown)
+    tavily_client.search.assert_not_called()
