@@ -297,6 +297,19 @@ NOT_APPROVED_NOTE = (
 )
 
 
+def page_label(page_context):
+    """A short, plain-text name for the page being discussed (for the banner).
+
+    The title comes from a web page, so anything that Markdown would turn into
+    a link, picture, emphasis or math is turned into a plain space first."""
+    title = re.sub(r"[\[\]()<>*_`~$\\|#!\n\r\t]", " ",
+                   str((page_context or {}).get("title") or ""))
+    title = " ".join(title.split())[:80].strip()
+    if title:
+        return title
+    return "a web page"
+
+
 def _link_title(page):
     title = re.sub(r"[\[\]\n\r]", " ", page.title or "").strip()
     return title or page.url

@@ -61,6 +61,7 @@ from vision_analysis import (
 from web_reader import (
     extract_urls,
     open_page_for_students,
+    page_label,
     stream_with_page_notes,
 )
 
@@ -220,6 +221,15 @@ if active_book:
             "Ask anything about it, or remove it to chat normally.")
     if st.button("Remove the book"):
         st.session_state.pop("book", None)
+        st.session_state.pop("book_intro_pending", None)
+        st.rerun()
+
+active_page = st.session_state.get("page_context")
+if active_page:
+    st.info(f"🔗 Talking about the page **{page_label(active_page)}**. Ask anything about "
+            "it, or remove it to chat normally.")
+    if st.button("Remove the page"):
+        st.session_state.pop("page_context", None)
         st.rerun()
 
 active_picture = st.session_state.get("picture")
@@ -627,6 +637,10 @@ if prompt:
                             picture_candidates)
                     show_pictures(reply["pictures"])
                 st.session_state.messages.append(reply)
+                if links:
+                    # Redraw once so the "Talking about the page" note (with
+                    # its Remove button) shows up straight away.
+                    st.rerun()
 
         except Exception as e:
             # Details go to the log; the student sees a simple message.
