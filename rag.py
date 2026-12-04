@@ -2,8 +2,12 @@
 
 `book_analysis.py` cuts a book into pieces, saves them in a small in-memory
 ChromaDB and finds the pieces that best match a question. The heavy packages
-(chromadb, sentence-transformers) are only loaded when first needed, so the app
-starts fast and tests don't need them.
+(chromadb and its small built-in embedder) are only loaded when first needed,
+so the app starts fast and tests don't need them.
+
+The embedder is ChromaDB's own ONNX copy of the `all-MiniLM-L6-v2` model. It
+needs no PyTorch, so the site installs in a fraction of the size and time that
+`sentence-transformers` took, and the first use downloads only a ~80 MB model.
 """
 from collections import OrderedDict
 
@@ -19,9 +23,9 @@ def _embed(texts):
         return _embedder_override(texts)
     global _embedding_model
     if _embedding_model is None:
-        from sentence_transformers import SentenceTransformer
-        _embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
-    return _embedding_model.encode(texts).tolist()
+        from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+        _embedding_model = ONNXMiniLM_L6_V2()
+    return [[float(x) for x in vector] for vector in _embedding_model(list(texts))]
 
 
 def get_book_index(book_id, chunks):

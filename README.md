@@ -28,7 +28,7 @@ Model names are all in `ai_config.py`, so they are easy to change.
 
 1. Install [Python 3.11 or newer](https://www.python.org/downloads/).
 2. Download the code: `git clone https://github.com/AS676767/MY-AI-2.0.git` and open the folder.
-3. Install the packages: `pip install -r requirements.txt` (the first time can take several minutes, because the book fallback uses `sentence-transformers`).
+3. Install the packages: `pip install -r requirements.txt` (the first time can take a minute or two).
 4. Make a file called `.streamlit/secrets.toml` with your keys (see [Secrets](#secrets) below). This file is ignored by git, so it is never uploaded.
 5. Start the app: `streamlit run app.py`, then open the address it prints (usually http://localhost:8501).
 
