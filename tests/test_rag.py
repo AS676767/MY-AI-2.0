@@ -34,3 +34,35 @@ def test_book_search_returns_passages_in_book_order(monkeypatch):
     assert rag.get_book_index("t1", chunks) is index          # cached
     found = rag.search_book(index, "dragon", 2)
     assert [f["label"] for f in found] == ["Page 2", "Page 3"]
+
+
+def test_default_embedder_is_chromas_light_onnx_model_not_pytorch(monkeypatch):
+    """No sentence-transformers/torch: the built-in ONNX MiniLM does the work."""
+    import sys
+    import types
+    import numpy as np
+
+    calls = []
+
+    class FakeOnnx:
+        def __call__(self, texts):
+            calls.append(list(texts))
+            return [np.array([0.5, 0.25, 0.125], dtype=np.float32) for _ in texts]
+
+    module = types.ModuleType("chromadb.utils.embedding_functions")
+    module.ONNXMiniLM_L6_V2 = FakeOnnx
+    monkeypatch.setitem(sys.modules, "chromadb.utils.embedding_functions", module)
+    monkeypatch.setattr(rag, "_embedder_override", None)
+    monkeypatch.setattr(rag, "_embedding_model", None)
+
+    vectors = rag._embed(["a", "b"])
+    assert vectors == [[0.5, 0.25, 0.125], [0.5, 0.25, 0.125]]
+    assert all(type(x) is float for v in vectors for x in v)   # plain lists, not numpy
+    rag._embed(["c"])
+    assert calls == [["a", "b"], ["c"]]                        # model made only once
+
+
+def test_requirements_and_code_do_not_use_sentence_transformers():
+    root = pathlib.Path(rag.__file__).parent
+    assert "sentence" not in (root / "requirements.txt").read_text().lower()
+    assert "sentence_transformers" not in pathlib.Path(rag.__file__).read_text()
