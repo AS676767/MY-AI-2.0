@@ -383,6 +383,52 @@ def build_css(mode):
         outline-offset: 3px;
     }}
 
+    /* Answers written in Markdown: tidy headings, tables and quotes
+       (no solid lines: soft tints only) */
+    [data-testid="stChatMessage"] h1,
+    [data-testid="stChatMessage"] h2,
+    [data-testid="stChatMessage"] h3,
+    [data-testid="stChatMessage"] h4 {{
+        font-size: 1.1rem !important;
+        font-weight: 650 !important;
+        line-height: 1.35 !important;
+        margin: 0.9rem 0 0.35rem 0 !important;
+        padding: 0 !important;
+    }}
+
+    [data-testid="stChatMessage"] table {{
+        border-collapse: separate !important;
+        border-spacing: 0 !important;
+        border: none !important;
+        border-radius: 12px;
+        overflow: hidden;
+        background-color: {c["surface"]} !important;
+    }}
+
+    [data-testid="stChatMessage"] th,
+    [data-testid="stChatMessage"] td {{
+        border: none !important;
+        padding: 0.45rem 0.8rem !important;
+        color: {c["text"]} !important;
+    }}
+
+    [data-testid="stChatMessage"] th {{
+        background-color: {c["code_bg"]} !important;
+        font-weight: 650 !important;
+    }}
+
+    [data-testid="stChatMessage"] tr:nth-child(even) td {{
+        background-color: {c["bubble"]} !important;
+    }}
+
+    [data-testid="stChatMessage"] blockquote {{
+        border: none !important;
+        border-radius: 10px;
+        background-color: {c["code_bg"]} !important;
+        padding: 0.4rem 1rem !important;
+        margin: 0.5rem 0 !important;
+    }}
+
     /* Code and notices */
     .stApp code, .stApp pre {{
         background-color: {c["code_bg"]} !important;

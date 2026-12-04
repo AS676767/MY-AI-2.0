@@ -34,6 +34,8 @@ _(None open right now.)_
 
 - [x] **Use LaTeX for mathematical formulas** (the issue is titled "URGENT", but only Gaurav's issues can be urgent, so it is a normal friend request), requested by Steve-Byte6767AI. Done: `math_format.py`. Every prompt that answers questions (chat, books, uploaded pictures) now asks the model to write formulas in LaTeX between dollar signs (`$x^2$` inside a sentence, `$$...$$` on its own line, money written as `\$5`). Because models sometimes write `\( ... \)` and `\[ ... \]`, which would show as plain text, a small filter fixes those while the answer streams in, so the formula shows as a proper formula and is also saved that way when a past chat is reopened. (#21)
 
+- [x] **Use Markdown formatting for answers** (the issue is titled "URGENT", but only Gaurav's issues can be urgent, so it is a normal friend request), requested by AS2TUFF. The issue text: "Use markdown formating for answers so the answers are articulate". Done: `markdown_format.py`. Every prompt that answers questions (chat, books, uploaded pictures) now carries the same Markdown rules: short answers stay plain with only the key terms in **bold**; longer answers use `###` headings (never the big `#`/`##`), bullet or numbered lists and short paragraphs; *italics* for titles; small tables only for comparisons; `>` for short quotes; fenced code blocks for code; no HTML. In `theme.py`, headings inside answers are sized to fit a chat bubble, and tables and quotes are drawn with soft tints instead of lines (light and dark). No extra model calls. (#36)
+
 ## Other fixes and polish
 
 - [x] **Define the missing `.main-title` and `.subtitle` CSS.** Now styled for both light and dark mode in `theme.py`.

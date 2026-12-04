@@ -17,6 +17,7 @@ import re
 
 import book_reader
 import chat_logic
+from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
 from gemini_client import (
     BUSY_MESSAGE,
@@ -93,8 +94,8 @@ ABOUT_INSTRUCTIONS = (
     "add a note about copyright; the app adds one."
 )
 
-BOOK_INSTRUCTIONS += "\n\n" + MATH_RULES
-ABOUT_INSTRUCTIONS += "\n\n" + MATH_RULES
+BOOK_INSTRUCTIONS += "\n\n" + MARKDOWN_RULES + "\n\n" + MATH_RULES
+ABOUT_INSTRUCTIONS += "\n\n" + MARKDOWN_RULES + "\n\n" + MATH_RULES
 
 
 def about_messages(book, history, question):
