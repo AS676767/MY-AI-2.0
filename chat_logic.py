@@ -26,6 +26,11 @@ MAX_ANSWER_TOKENS = 6000
 REASONING_EFFORT = "medium"
 # If the model still comes back empty, ask once more before giving up.
 EMPTY_ANSWER_RETRIES = 1
+# How "creative" the model's word choice is (0 = most careful, 1 = most
+# varied). This model's built-in setting is 1, which makes it more likely to
+# make facts up; a low value keeps it to what it actually knows. Used for
+# every answer MY AI writes (chat, pages, books, pictures).
+ANSWER_TEMPERATURE = 0.3
 
 SEARCH_MAX_RESULTS = 6          # pages asked from Tavily
 SEARCH_CHUNKS_PER_SOURCE = 3    # best passages Tavily returns per page
@@ -389,12 +394,14 @@ def trim_history(messages, max_messages=HISTORY_MAX_MESSAGES,
     return kept
 
 
-def _stream_once(client, api_messages, model, max_tokens):
+def _stream_once(client, api_messages, model, max_tokens,
+                 temperature=ANSWER_TEMPERATURE):
     """One request to Groq; yields the written pieces (maybe none)."""
     stream = client.chat.completions.create(
         model=model,
         messages=api_messages,
         max_tokens=max_tokens,
+        temperature=temperature,
         stream=True,
         # Sent as an extra field so it works with any version of the Groq
         # library; the model's thinking is kept short.
@@ -411,7 +418,8 @@ def _stream_once(client, api_messages, model, max_tokens):
 
 def stream_answer(client, api_messages, model=CHAT_MODEL,
                   max_tokens=MAX_ANSWER_TOKENS,
-                  retries=EMPTY_ANSWER_RETRIES):
+                  retries=EMPTY_ANSWER_RETRIES,
+                  temperature=ANSWER_TEMPERATURE):
     """Ask Groq for an answer and yield it piece by piece as it is written.
 
     The model sometimes spends its whole limit thinking and writes nothing.
@@ -421,7 +429,8 @@ def stream_answer(client, api_messages, model=CHAT_MODEL,
     """
     for attempt in range(retries + 1):
         got_text = False
-        for piece in _stream_once(client, api_messages, model, max_tokens):
+        for piece in _stream_once(client, api_messages, model, max_tokens,
+                                  temperature):
             got_text = True
             yield piece
         if got_text:
@@ -463,7 +472,8 @@ ANSWER_STYLE_RULES = (
 
 
 ACCURACY_RULES = (
-    "How to get answers right (accuracy matters more than speed):\n"
+    "How to get answers right (being correct matters more than sounding "
+    "sure, and \"I'm not sure\" is always better than a made-up answer):\n"
     "- Think the question through before you answer. For math, science "
     "calculations and logic puzzles, work out each step carefully and check "
     "the result before you state it.\n"
@@ -471,8 +481,25 @@ ACCURACY_RULES = (
     "units and spellings.\n"
     "- Use the conversation so far: a short message like \"why?\" or \"what "
     "about the other one?\" refers to the earlier messages.\n"
-    "- If you are not sure about a fact, say so briefly instead of guessing. "
-    "Never make up a number, date, name, quote or source.\n"
+    "- Only state a fact when you are confident it is true. Be extra "
+    "careful with exact numbers and statistics, dates of smaller events, "
+    "quotes, little-known people, places, books, songs, games, websites and "
+    "anything about a specific person, school or company. If you are not "
+    "sure, say so in plain words (for example \"I'm not sure about the exact "
+    "number\"), share only the part you do know, and suggest where to check.\n"
+    "- Never make up a number, date, name, quote, book, study, website or "
+    "source, and never fill a gap with a guess that sounds believable. If "
+    "you don't know something, say \"I don't know\".\n"
+    "- Don't pretend to do things you can't do: you can't browse the "
+    "internet yourself, open links, or see anything the student hasn't "
+    "shared in this chat. Don't claim personal experiences.\n"
+    "- If the question contains a mistaken idea (for example a wrong fact "
+    "or a thing that doesn't exist), kindly point that out instead of "
+    "playing along.\n"
+    "- When you answer from source information, say only what the sources "
+    "say. Do not add extra details to it and do not present your own guess "
+    "as coming from a source. If the sources cover only part of the "
+    "question, tell the student which part they don't cover.\n"
     "- Source information is only worth using when it really answers the "
     "question. If a source is about something else, or only partly helps, "
     "ignore the parts that don't fit and don't cite it."
