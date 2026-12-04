@@ -10,6 +10,7 @@ import re
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
+from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
 
 logger = logging.getLogger(__name__)
@@ -591,6 +592,7 @@ def build_system_message(matches, page=None, today=None):
         f"Today's date is {today.strftime('%B %d, %Y').replace(' 0', ' ')}.\n\n"
         f"{ACCURACY_RULES}\n\n"
         f"{ANSWER_STYLE_RULES}\n\n"
+        f"{MARKDOWN_RULES}\n\n"
         f"{MATH_RULES}\n\n"
         "Where your information comes from:\n"
         "1. If the APPROVED SOURCE INFORMATION below answers the question, "
