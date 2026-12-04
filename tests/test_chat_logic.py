@@ -324,13 +324,16 @@ def test_stream_answer_yields_pieces_and_skips_empty_ones():
     assert kwargs["model"] == "openai/gpt-oss-120b"
 
 
-def test_stream_answer_asks_for_short_thinking():
+def test_stream_answer_thinks_carefully_but_leaves_room_to_write():
+    from chat_logic import MAX_ANSWER_TOKENS, REASONING_EFFORT
+    assert REASONING_EFFORT == "medium"
+    assert MAX_ANSWER_TOKENS >= 4000
     client = MagicMock()
     client.chat.completions.create.return_value = iter([_chunk("Hi")])
     list(stream_answer(client, [{"role": "user", "content": "hi"}]))
 
     kwargs = client.chat.completions.create.call_args.kwargs
-    assert kwargs["extra_body"] == {"reasoning_effort": "low"}
+    assert kwargs["extra_body"] == {"reasoning_effort": "medium"}
 
 
 def test_stream_answer_retries_once_when_the_first_reply_is_empty():
@@ -378,3 +381,87 @@ def test_system_message_includes_shared_page_as_untrusted_text():
 
 def test_system_message_without_page_has_no_page_section():
     assert "WEB PAGE THE STUDENT SHARED" not in build_system_message([])["content"]
+
+
+# ---------- Accuracy fixes (issue #29) ----------
+
+import datetime  # noqa: E402
+
+from chat_logic import SEARCH_MIN_SCORE, build_search_query  # noqa: E402
+
+CHAT = [
+    {"role": "user", "content": "What is photosynthesis?"},
+    {"role": "assistant", "content": "It is how plants make food from light."},
+]
+
+
+def test_complete_questions_are_searched_as_they_are():
+    assert build_search_query("What is the Moon?", CHAT) == "What is the Moon?"
+    assert build_search_query("Define osmosis", CHAT) == "Define osmosis"
+    assert build_search_query("Is there life on Mars?", CHAT) == \
+        "Is there life on Mars?"
+
+
+@pytest.mark.parametrize("follow_up", [
+    "Why?", "how does it work?", "and what about cellular respiration?",
+    "Can you give me an example?", "tell me more", "Who discovered that?",
+])
+def test_short_follow_ups_are_searched_with_the_earlier_question(follow_up):
+    query = build_search_query(follow_up, CHAT)
+    assert query.startswith("What is photosynthesis?")
+    assert query.endswith(follow_up)
+
+
+def test_follow_up_with_no_earlier_question_is_left_alone():
+    assert build_search_query("Why?", []) == "Why?"
+    assert build_search_query("Why?", None) == "Why?"
+    only_assistant = [{"role": "assistant", "content": "Hello!"}]
+    assert build_search_query("Why?", only_assistant) == "Why?"
+
+
+def test_search_query_never_gets_too_long():
+    long_chat = [{"role": "user", "content": "word " * 500}]
+    assert len(build_search_query("why?", long_chat)) <= 380
+    assert len(build_search_query("x " * 500)) <= 380
+    assert build_search_query("why?", long_chat).endswith("why?")
+
+
+def test_search_uses_the_chat_for_a_follow_up():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": []}
+    search_approved_websites(tavily, "Why?", history=CHAT)
+    assert tavily.search.call_args.kwargs["query"].startswith(
+        "What is photosynthesis?")
+
+
+def test_weak_search_matches_are_dropped():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [
+        {"url": "https://www.nasa.gov/moon", "content": "About the Moon.",
+         "score": 0.82},
+        {"url": "https://www.nasa.gov/mars", "content": "Loosely related.",
+         "score": SEARCH_MIN_SCORE - 0.01},
+        {"url": "https://www.nasa.gov/sun", "content": "No score given."},
+    ]}
+    urls = [m["url"] for m in search_approved_websites(tavily, "The Moon")]
+    assert urls == ["https://www.nasa.gov/moon", "https://www.nasa.gov/sun"]
+
+
+def test_only_weak_matches_means_general_knowledge():
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": [
+        {"url": "https://www.nasa.gov/mars", "content": "Off topic.",
+         "score": 0.05}]}
+    assert search_approved_websites(tavily, "What is 7 x 8?") == []
+
+
+def test_prompt_asks_for_careful_checked_answers_and_knows_the_date():
+    content = build_system_message([], today=datetime.date(2026, 12, 4))["content"]
+    assert "Today's date is December 4, 2026." in content
+    assert "check" in content and "Never make up" in content
+    assert "don't cite it" in content            # ignore sources that don't fit
+    assert "history" in content                  # school subjects are covered
+    assert GENERAL_KNOWLEDGE_NOTE in content
+    # Safety rules for specialized advice are still there.
+    assert "medical, legal or financial" in content
+    assert "trusted adult" in content

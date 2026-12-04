@@ -136,3 +136,16 @@ def test_website_and_book_tools_live_in_one_plus_menu_not_expanders():
     app, *_ = run("What is 2 + 2?", fake_groq("4"))
     assert len(app.expander) == 0
     assert [t.label for t in app.tabs] == ["🔗 Website", "📚 Book", "🖼️ Picture"]
+
+
+def test_a_short_follow_up_is_searched_together_with_the_earlier_question():
+    groq_client = fake_groq("Because of sunlight.")
+    tavily_client = MagicMock()
+    app, _, _, tavily_client = run(
+        "What is photosynthesis?", groq_client, tavily_client,
+        followups=("Why?",))
+    assert not app.error
+    queries = [c.kwargs["query"] for c in tavily_client.search.call_args_list]
+    assert queries[0] == "What is photosynthesis?"
+    assert queries[1].startswith("What is photosynthesis?") and \
+        queries[1].endswith("Why?")
