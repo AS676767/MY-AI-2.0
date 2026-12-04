@@ -336,6 +336,26 @@ def test_stream_answer_thinks_carefully_but_leaves_room_to_write():
     assert kwargs["extra_body"] == {"reasoning_effort": "medium"}
 
 
+def test_stream_answer_uses_a_low_temperature_so_it_guesses_less():
+    from chat_logic import ANSWER_TEMPERATURE
+    assert 0 <= ANSWER_TEMPERATURE <= 0.5
+    client = MagicMock()
+    client.chat.completions.create.return_value = iter([_chunk("Hi")])
+    list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+    assert client.chat.completions.create.call_args.kwargs["temperature"] == \
+        ANSWER_TEMPERATURE
+
+    # A caller can still choose its own value (and it is kept on a retry).
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        iter([_chunk(None)]), iter([_chunk("Hi")])]
+    list(stream_answer(client, [{"role": "user", "content": "hi"}],
+                       temperature=0.1))
+    temps = [c.kwargs["temperature"]
+             for c in client.chat.completions.create.call_args_list]
+    assert temps == [0.1, 0.1]
+
+
 def test_stream_answer_retries_once_when_the_first_reply_is_empty():
     client = MagicMock()
     client.chat.completions.create.side_effect = [
@@ -465,3 +485,13 @@ def test_prompt_asks_for_careful_checked_answers_and_knows_the_date():
     # Safety rules for specialized advice are still there.
     assert "medical, legal or financial" in content
     assert "trusted adult" in content
+
+
+def test_prompt_tells_the_model_not_to_guess_or_make_things_up():
+    content = build_system_message([])["content"]
+    assert "I'm not sure" in content and "I don't know" in content
+    assert "Never make up a number, date, name, quote, book, study" in content
+    assert "can't browse" in content                  # no pretend lookups
+    assert "mistaken idea" in content                 # correct false premises
+    assert "say only what the sources say" in content
+    assert "don't cover" in content                   # say what is missing
