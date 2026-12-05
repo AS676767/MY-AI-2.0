@@ -29,8 +29,8 @@ MIN_BOOK_CHARS = 200
 CHUNK_CHARS = 3000                      # size of pieces for the Groq fallback
 CHUNK_OVERLAP = 300
 MAX_CHUNKS = 400
-SAFETY_SAMPLES = 3                      # pieces taken from across the book
-SAFETY_SAMPLE_CHARS = 3000
+SAFETY_SAMPLES = 8                      # pieces taken from across the book
+SAFETY_SAMPLE_CHARS = 2500              # 8 x 2,500 = 20,000 characters, still one model call
 
 SUPPORTED_TYPES = ("pdf", "epub", "docx", "txt")
 MARKER = re.compile(r"^\[(Page \d+|Chapter: [^\]\n]+|Section \d+)\]\s*$",
@@ -233,14 +233,16 @@ def book_from_text(text, title=""):
 # ---------- the student-safety check ----------
 
 def sample_for_safety(book):
-    """A few pieces from across the book (start, middle, end)."""
+    """Pieces spread evenly across the whole book, from the very first
+    characters to the very last, so a sensitive chapter in the middle is far
+    less likely to be missed. A short book is checked in full."""
     text = book.text
     if len(text) <= SAFETY_SAMPLES * SAFETY_SAMPLE_CHARS:
         return text
+    last_start = len(text) - SAFETY_SAMPLE_CHARS
     pieces = []
     for i in range(SAFETY_SAMPLES):
-        start = int(len(text) * (0.1 + 0.4 * i))
-        start = min(start, len(text) - SAFETY_SAMPLE_CHARS)
+        start = last_start * i // (SAFETY_SAMPLES - 1)
         pieces.append(text[start:start + SAFETY_SAMPLE_CHARS])
     return "\n\n[...]\n\n".join(pieces)
 
