@@ -102,7 +102,7 @@ def about_messages(book, history, question):
     """The Groq request for a book we only have a description of."""
     system = (f"{ABOUT_INSTRUCTIONS}\n\nBook title: {book['title']}"
               + (f"\nAuthor: {book['author']}" if book.get("author") else "")
-              + f"\n\n<<<MATERIAL\n{book['text']}\nMATERIAL>>>")
+              + f"\n\n<<<MATERIAL\n{chat_logic.neutralize_markers(book['text'])}\nMATERIAL>>>")
     messages = [{"role": "system", "content": system}]
     messages.extend(chat_logic.trim_history(history))
     messages.append({"role": "user", "content": question})
@@ -149,7 +149,7 @@ def book_contents(book_text, title, history, question):
     contents = [{
         "role": "user",
         "parts": [{"text": (f"Book title: {title}\n\n<<<BOOK TEXT\n"
-                            f"{book_text}\nBOOK TEXT>>>")}],
+                            f"{chat_logic.neutralize_markers(book_text)}\nBOOK TEXT>>>")}],
     }, {
         "role": "model",
         "parts": [{"text": "I have read the book. What would you like to know?"}],
