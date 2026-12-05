@@ -1,0 +1,121 @@
+"""Remembering recent searches, and not searching for plain sums.
+
+Tavily's free plan is small (an "advanced" search costs 2 credits), so the
+same question asked again shouldn't cost again.
+"""
+from unittest.mock import MagicMock
+
+import pytest
+
+import chat_logic
+from chat_logic import (
+    SEARCH_CACHE_MAX_ENTRIES,
+    SEARCH_CACHE_SECONDS,
+    is_plain_arithmetic,
+    search_approved_websites,
+    search_approved_with_images,
+)
+
+RESULT = {"results": [{"url": "https://www.nasa.gov/moon",
+                       "content": "The Moon orbits Earth.", "score": 0.9}]}
+
+
+def fake_tavily(result=RESULT):
+    tavily = MagicMock()
+    tavily.search.return_value = result
+    return tavily
+
+
+def test_the_same_question_is_searched_once():
+    tavily = fake_tavily()
+    first = search_approved_websites(tavily, "What is the Moon made of?")
+    second = search_approved_websites(tavily, "what is the moon made of?  ")
+    assert first == second
+    assert first[0]["url"] == "https://www.nasa.gov/moon"
+    tavily.search.assert_called_once()
+
+
+def test_a_different_question_is_searched_again():
+    tavily = fake_tavily()
+    search_approved_websites(tavily, "What is the Moon made of?")
+    search_approved_websites(tavily, "How far away is the Moon?")
+    assert tavily.search.call_count == 2
+
+
+def test_pictures_come_from_the_remembered_search_too():
+    tavily = fake_tavily()
+    search_approved_with_images(tavily, "What is the Moon made of?")
+    matches, _ = search_approved_with_images(tavily, "What is the Moon made of?")
+    assert matches
+    tavily.search.assert_called_once()
+
+
+def test_a_search_that_found_nothing_is_not_remembered():
+    tavily = fake_tavily({"results": []})
+    search_approved_websites(tavily, "What is the Moon made of?")
+    search_approved_websites(tavily, "What is the Moon made of?")
+    assert tavily.search.call_count == 2
+
+
+def test_a_failed_search_is_not_remembered():
+    tavily = MagicMock()
+    tavily.search.side_effect = [RuntimeError("boom"), RESULT]
+    assert search_approved_websites(tavily, "What is the Moon made of?") == []
+    assert search_approved_websites(tavily, "What is the Moon made of?")
+    assert tavily.search.call_count == 2
+
+
+def test_a_remembered_search_expires(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(chat_logic.time, "monotonic", lambda: now[0])
+    tavily = fake_tavily()
+    search_approved_websites(tavily, "What is the Moon made of?")
+    now[0] += SEARCH_CACHE_SECONDS - 1
+    search_approved_websites(tavily, "What is the Moon made of?")
+    assert tavily.search.call_count == 1
+    now[0] += 2
+    search_approved_websites(tavily, "What is the Moon made of?")
+    assert tavily.search.call_count == 2
+
+
+def test_only_a_limited_number_of_searches_is_remembered(monkeypatch):
+    monkeypatch.setattr(chat_logic, "SEARCH_CACHE_MAX_ENTRIES", 3)
+    tavily = fake_tavily()
+    for number in range(5):
+        search_approved_websites(tavily, f"Tell me about planet number {number}")
+    assert len(chat_logic._search_cache) == 3
+    assert SEARCH_CACHE_MAX_ENTRIES >= 50
+
+
+def test_remembered_text_is_not_changed_by_one_student():
+    tavily = fake_tavily()
+    first = search_approved_websites(tavily, "What is the Moon made of?")
+    first[0]["content"] = "changed"
+    second = search_approved_websites(tavily, "What is the Moon made of?")
+    assert second[0]["content"] == "The Moon orbits Earth."
+
+
+@pytest.mark.parametrize("message", [
+    "2+2", "12 x 7", "what is 15 * 4?", "What's 144 / 12", "15% of 80",
+    "calculate (3 + 4) * 5", "10 - 3.5", "solve 3x + 2 = 11",
+    "100 ÷ 4", "2^10",
+])
+def test_plain_sums_are_recognised(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is the Moon", "5 apples", "2024", "what is 5", "why is 2+2=4?",
+    "who won in 1998 - 2002?", "what is 5 apples plus 3", "", None,
+    "What is the capital of France?", "history 1914-1918 summary",
+])
+def test_real_questions_are_not_plain_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", ["12 x 7", "what is 15 * 4?"])
+def test_plain_sums_do_not_use_a_search(message):
+    tavily = MagicMock()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()

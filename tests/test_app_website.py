@@ -126,12 +126,20 @@ def test_box_rejects_text_that_is_not_a_link():
 
 
 def test_questions_without_links_still_search_approved_sources():
-    groq_client = fake_groq("4")
+    groq_client = fake_groq("Plants make food from sunlight.")
     tavily_client = MagicMock()
-    app, fetch, check, tavily_client = run("What is 2 + 2?", groq_client, tavily_client)
+    app, fetch, check, tavily_client = run(
+        "What is photosynthesis?", groq_client, tavily_client)
     fetch.assert_not_called()
     check.assert_not_called()
     tavily_client.search.assert_called_once()
+
+
+def test_a_plain_sum_is_answered_without_using_a_search():
+    app, fetch, check, tavily_client = run(
+        "What is 2 + 2?", fake_groq("4"), MagicMock())
+    assert not app.error
+    tavily_client.search.assert_not_called()
 
 
 def test_website_and_book_tools_live_in_one_plus_menu_not_expanders():
