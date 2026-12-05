@@ -532,6 +532,7 @@ if prompt:
                     st.stop()
                 st.session_state.book = found.book.as_state()
                 st.session_state.pop("page_context", None)
+                st.session_state.pop("picture", None)
                 active_book = st.session_state.book
                 book_intro = book_found_intro(active_book)
             elif active_book and st.session_state.pop("book_intro_pending", False):
@@ -582,6 +583,12 @@ if prompt:
                     )
                     st.stop()
                 st.session_state.page_context = outcome.page.as_context()
+                # One topic at a time: the new page replaces a book or picture
+                # (otherwise the next question would still be answered from
+                # the book while the banner says "Talking about the page").
+                st.session_state.pop("book", None)
+                st.session_state.pop("book_intro_pending", None)
+                st.session_state.pop("picture", None)
                 page_notes = outcome.page
                 retrieved_matches = []   # the page itself is the source
             else:

@@ -12,6 +12,37 @@ from link_guard import normalize_url, urls_in_text
 
 MAX_LISTED_SOURCES = 6
 
+# Approved sites that anyone can edit. They are useful (games, TV, books,
+# hobbies) but not checked like an encyclopedia, so students are told when
+# an answer used one. {site: (name shown, what to tell the student)}.
+COMMUNITY_SITES = {
+    "fandom.com": (
+        "Fandom",
+        "Fandom is a community-written wiki: fans write and edit its pages, "
+        "so it can contain mistakes. Check important facts in a second "
+        "source.",
+    ),
+}
+
+
+def community_note(url):
+    """The disclosure text if `url` is on a community-edited site, else ''."""
+    host = domain_of(url)
+    for site, (_name, note) in COMMUNITY_SITES.items():
+        if host == site or host.endswith("." + site):
+            return note
+    return ""
+
+
+def community_notes(sources):
+    """Disclosure notes (each once) for the community sites in `sources`."""
+    notes = []
+    for source in sources or []:
+        note = community_note(source.get("url", ""))
+        if note and note not in notes:
+            notes.append(note)
+    return notes
+
 
 def source_label(url):
     """A short, readable name for a page: its site and path, e.g. nasa.gov/moon."""
@@ -63,4 +94,6 @@ def sources_markdown(sources):
     for source in sources:
         label = source["label"].replace("[", "(").replace("]", ")")
         lines.append(f"- [{label}]({_safe_link_target(source['url'])})")
+    for note in community_notes(sources):
+        lines.append(f"\n*Note: {note}*")
     return "\n".join(lines)
