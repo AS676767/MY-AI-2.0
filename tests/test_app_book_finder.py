@@ -25,7 +25,8 @@ def about_book():
                         "url": "https://openlibrary.org/works/OL2W"}])
 
 
-def run(outcome, *, question=None, menu_title=None, gemini_pieces=("Gem", "ini")):
+def run(outcome, *, question=None, menu_title=None, gemini_pieces=("Gem", "ini"),
+        preset=None):
     groq = fake_groq("Groq answer")
     tavily = MagicMock()
     tavily.search.return_value = {"results": []}
@@ -40,6 +41,8 @@ def run(outcome, *, question=None, menu_title=None, gemini_pieces=("Gem", "ini")
          patch("book_finder.find_and_load_book", return_value=outcome) as finder:
         app = AppTest.from_file(APP_PATH, default_timeout=30)
         app.run()
+        for key, value in (preset or {}).items():
+            app.session_state[key] = value
         if menu_title:
             app.text_input(key="find_book_title").set_value(menu_title)
             [b for b in app.button if b.label == "Find this book"][0].click().run()
