@@ -4,7 +4,7 @@ MY AI is a friendly study helper for students, built with [Streamlit](https://st
 
 ## What it can do
 
-- **Answer questions from approved sources**, with clickable "Sources" links and sometimes a picture from the source. Simple everyday questions with no matching source are answered from general knowledge, with a short note saying so. Current news and medical, legal or financial advice are sent to a trusted source or trusted adult.
+- **Answer questions from approved sources**, with clickable "Sources" links and sometimes a picture from the source. Simple everyday questions with no matching source are answered from general knowledge, with a short note saying so. Current news and medical, legal or financial advice are sent to a trusted source or trusted adult. Pages from community-written sites such as Fandom are labelled with a short "fans can edit this, check important facts" note.
 - **Analyze any website** a student pastes (after an age check).
 - **Analyze a book**: upload a PDF, EPUB or Word file, paste text, or just name a book (public-domain books are found for free).
 - **Ask about a picture** that a student uploads.
