@@ -22,6 +22,10 @@ from urllib import robotparser
 from urllib.parse import urljoin, urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3 import connection as urllib3_connection
+from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+from urllib3.exceptions import NewConnectionError
 
 from chat_logic import get_approved_domains, is_approved_url
 from safety import (
@@ -93,26 +97,94 @@ def extract_urls(text):
 
 # ---------- keeping the fetch safe ----------
 
-def _host_is_public(host):
-    """True only if every address the host points to is a public one."""
+def _public_addresses(host):
+    """The addresses `host` points to, or [] unless ALL of them are public."""
     try:
-        return ipaddress.ip_address(host.strip("[]")).is_global
+        literal = ipaddress.ip_address(host.strip("[]"))
+        return [str(literal)] if literal.is_global else []
     except ValueError:
         pass
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError:
-        return False
-    addresses = {info[4][0] for info in infos}
-    if not addresses:
-        return False
-    for address in addresses:
+        return []
+    addresses = []
+    for info in infos:
+        address = info[4][0].split("%")[0]
         try:
-            if not ipaddress.ip_address(address.split("%")[0]).is_global:
-                return False
+            if not ipaddress.ip_address(address).is_global:
+                return []
         except ValueError:
-            return False
-    return True
+            return []
+        if address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
+def _host_is_public(host):
+    """True only if every address the host points to is a public one."""
+    return bool(_public_addresses(host))
+
+
+# The check above happens BEFORE the request, but the HTTP library looks the
+# name up again when it connects. A hostile site could answer the first
+# lookup with a public address and the second with an internal one ("DNS
+# rebinding"). So the connection itself is made only to addresses that were
+# checked at the moment of connecting.
+
+class _PublicOnlyConnectionMixin:
+    def _new_conn(self):
+        host = (self.host or "").rstrip(".")
+        addresses = _public_addresses(host)
+        if not addresses:
+            raise NewConnectionError(
+                self, "Refused: not a public address.")
+        last_error = None
+        for address in addresses:
+            try:
+                return urllib3_connection.connection.create_connection(
+                    (address, self.port), self.timeout,
+                    source_address=self.source_address,
+                    socket_options=self.socket_options)
+            except OSError as error:
+                last_error = error
+        raise NewConnectionError(
+            self, f"Failed to establish a new connection: {last_error}")
+
+
+class _PublicOnlyHTTPConnection(_PublicOnlyConnectionMixin,
+                                urllib3_connection.HTTPConnection):
+    pass
+
+
+class _PublicOnlyHTTPSConnection(_PublicOnlyConnectionMixin,
+                                 urllib3_connection.HTTPSConnection):
+    pass
+
+
+class _PublicOnlyHTTPPool(HTTPConnectionPool):
+    ConnectionCls = _PublicOnlyHTTPConnection
+
+
+class _PublicOnlyHTTPSPool(HTTPSConnectionPool):
+    ConnectionCls = _PublicOnlyHTTPSConnection
+
+
+class _PublicOnlyAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        super().init_poolmanager(*args, **kwargs)
+        self.poolmanager.pool_classes_by_scheme = {
+            "http": _PublicOnlyHTTPPool, "https": _PublicOnlyHTTPSPool}
+
+
+def _new_session():
+    """A fresh session (no cookies shared between students' requests) whose
+    connections only ever go to public addresses."""
+    session = requests.Session()
+    adapter = _PublicOnlyAdapter()
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session
 
 
 def _validate_url(url):
@@ -146,8 +218,9 @@ def _get_once(url, max_bytes, accept=HTML_ACCEPT):
     `max_bytes` and the whole download must finish within TOTAL_TIMEOUT.
     """
     _validate_url(url)
+    session = _new_session()
     try:
-        response = requests.get(
+        response = session.get(
             url,
             headers={"User-Agent": USER_AGENT,
                      "Accept": accept},
@@ -156,6 +229,7 @@ def _get_once(url, max_bytes, accept=HTML_ACCEPT):
             allow_redirects=False,
         )
     except requests.RequestException as error:
+        session.close()
         logger.info("Could not reach %s: %s", url, error)
         raise WebReadError("I couldn't reach that website.", "unreachable")
 
@@ -179,6 +253,7 @@ def _get_once(url, max_bytes, accept=HTML_ACCEPT):
         return status, headers, bytes(body[:max_bytes])
     finally:
         response.close()
+        session.close()
 
 
 def _robots_allows(url):

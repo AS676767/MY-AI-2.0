@@ -19,7 +19,7 @@ PAGE = Page(
 
 
 def run(prompt, groq_client, tavily_client=None, *, page=PAGE, verdict="ok",
-        fetch_error=None, followups=(), use_box=False):
+        fetch_error=None, followups=(), use_box=False, preset=None):
     tavily_client = tavily_client or MagicMock()
     tavily_client.search.return_value = {"results": []}
     fetch = MagicMock(side_effect=fetch_error) if fetch_error \
@@ -32,6 +32,8 @@ def run(prompt, groq_client, tavily_client=None, *, page=PAGE, verdict="ok",
                return_value=verdict) as check:
         app = AppTest.from_file(APP_PATH, default_timeout=30)
         app.run()
+        for key, value in (preset or {}).items():
+            app.session_state[key] = value
         if use_box:
             app.text_input(key="analyze_url").set_value(prompt).run()
             [b for b in app.button if b.label == "Analyze this page"][0] \
