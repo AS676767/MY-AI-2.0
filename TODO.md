@@ -30,7 +30,7 @@ Order: URGENT issues from Gaurav, then P1–P10 (the owner's priorities), then G
 
 ## Gaurav's other GitHub issues (oldest first)
 
-_(None open right now.)_
+- [ ] **Change the basic Streamlit look (asked by Gaurav in a chat with Claude, not a GitHub issue).** Gaurav said: "Just change the basic streamlit ui on the next run." He decided NOT to rebuild MY AI without Streamlit, so the app stays a Streamlit app. Work out the most reasonable reading: give the basic screen (main page, chat bubbles, sidebar, message box and the ＋ menu) a fresher, simpler look through `theme.py` and, where needed, the layout in `app.py`. If Gaurav left more details in the chat or in a GitHub issue, follow those. Keep dark mode working with good contrast in both modes, and do not change the age checks, approved sources, answers or any other behaviour. Say in the pull request what was assumed and show how to check the new look.
 
 ## Friends' GitHub issues (oldest first)
 
