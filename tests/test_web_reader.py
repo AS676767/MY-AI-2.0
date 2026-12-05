@@ -52,7 +52,7 @@ def robots(text="User-agent: *\nAllow: /"):
 
 
 def fake_web(routes):
-    """Patch requests.get and the public-host check, using a dict of routes.
+    """Patch the session's get() and the public-host check, using a dict of routes.
 
     A route value is a response, or a list of responses used in turn.
     Returns the list of URLs that were requested.
@@ -71,7 +71,8 @@ def fake_web(routes):
         return value
 
     patches = (
-        patch("web_reader.requests.get", side_effect=fake_get),
+        patch("web_reader._new_session",
+              side_effect=lambda: MagicMock(get=fake_get)),
         patch("web_reader._host_is_public", return_value=True),
     )
     return patches, seen
@@ -142,10 +143,10 @@ def test_hostname_that_does_not_resolve_is_not_public():
     "not a url",
 ])
 def test_bad_addresses_are_refused_without_any_request(url):
-    with patch("web_reader.requests.get") as get:
+    with patch("web_reader._new_session") as new_session:
         with pytest.raises(WebReadError):
             fetch_page(url)
-    get.assert_not_called()
+    new_session.assert_not_called()
 
 
 def test_redirect_to_a_private_address_is_blocked():
@@ -436,3 +437,102 @@ def test_unapproved_site_gets_note_and_approved_site_does_not():
 def test_empty_model_answer_yields_nothing():
     page = Page("https://example.com/v", "T", "x", approved=False)
     assert list(stream_with_page_notes(iter([]), page)) == []
+
+
+# ---------- connections only go to public addresses (DNS rebinding) ----------
+
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+def _addrinfo(address, port=0):
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    return [(family, socket.SOCK_STREAM, 6, "", (address, port))]
+
+
+@pytest.fixture
+def local_server():
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"secret internal page")
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server.server_address[1]
+    server.shutdown()
+    server.server_close()
+
+
+def test_a_name_that_changes_to_an_internal_address_is_refused(
+        local_server, monkeypatch):
+    """The first lookup (the safety check) says public; the second, made
+    when connecting, says 127.0.0.1. The connection must be refused."""
+    monkeypatch.setenv("NO_PROXY", "*")    # a direct connection, whatever the machine's proxy
+    monkeypatch.setenv("no_proxy", "*")
+    answers = iter([_addrinfo("93.184.216.34")])
+
+    def lookup(host, port=None, *args, **kwargs):
+        return next(answers, None) or _addrinfo("127.0.0.1", port or 0)
+
+    with patch("web_reader.socket.getaddrinfo", side_effect=lookup):
+        assert web_reader._host_is_public("rebind.example") is True
+        session = web_reader._new_session()
+        with pytest.raises(requests.ConnectionError):
+            session.get(f"http://rebind.example:{local_server}/", timeout=3)
+
+
+def test_get_once_reports_a_rebinding_attempt_as_unreachable(
+        local_server, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
+    with patch("web_reader._validate_url"), \
+            patch("web_reader.socket.getaddrinfo",
+                  return_value=_addrinfo("127.0.0.1", local_server)):
+        with pytest.raises(WebReadError) as error:
+            web_reader._get_once(f"http://rebind.example:{local_server}/", 1000)
+    assert error.value.kind == "unreachable"
+
+
+def test_connection_goes_to_the_address_that_was_just_checked():
+    connect = MagicMock(return_value=MagicMock())
+    session = web_reader._new_session()
+    with patch("web_reader.socket.getaddrinfo",
+               return_value=_addrinfo("93.184.216.34")), \
+            patch("urllib3.util.connection.create_connection", connect):
+        conn = web_reader._PublicOnlyHTTPConnection("example.com", 80)
+        conn._new_conn()
+    session.close()
+    assert connect.call_args[0][0] == ("93.184.216.34", 80)
+
+
+@pytest.mark.parametrize("address", [
+    "127.0.0.1", "10.0.0.5", "192.168.1.9", "169.254.169.254", "::1", "fd00::1",
+])
+def test_internal_addresses_are_never_connected_to(address):
+    connect = MagicMock()
+    with patch("web_reader.socket.getaddrinfo", return_value=_addrinfo(address)), \
+            patch("urllib3.util.connection.create_connection", connect):
+        conn = web_reader._PublicOnlyHTTPSConnection("evil.example", 443)
+        with pytest.raises(Exception):
+            conn._new_conn()
+    connect.assert_not_called()
+
+
+def test_one_internal_answer_among_public_ones_is_refused():
+    infos = _addrinfo("93.184.216.34") + _addrinfo("10.0.0.1")
+    with patch("web_reader.socket.getaddrinfo", return_value=infos):
+        assert web_reader._public_addresses("mixed.example") == []
+
+
+def test_sessions_do_not_share_cookies():
+    first, second = web_reader._new_session(), web_reader._new_session()
+    first.cookies.set("sid", "abc")
+    assert "sid" not in second.cookies
