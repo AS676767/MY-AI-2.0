@@ -160,22 +160,57 @@ def extract_epub(data):
     return title, "\n\n".join(parts)
 
 
+def _table_text(table):
+    """A Word table as plain lines, one per row: "cell | cell | cell".
+
+    A merged cell shows up several times in a row, so repeats are dropped.
+    """
+    lines = []
+    for row in table.rows:
+        cells = []
+        for cell in row.cells:
+            text = " ".join(cell.text.split())
+            if text and (not cells or cells[-1] != text):
+                cells.append(text)
+        if cells:
+            lines.append(" | ".join(cells))
+    return "\n".join(lines)
+
+
 def extract_docx(data):
     _check_zip(data)
     from docx import Document
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
 
     try:
         document = Document(io.BytesIO(data))
-        parts = []
-        for paragraph in document.paragraphs:
-            text = paragraph.text.strip()
-            if not text:
-                continue
-            style = (paragraph.style.name or "") if paragraph.style else ""
-            if style.startswith(("Heading", "Title")):
-                parts.append(f"[Chapter: {text[:120]}]")
-            else:
+        parts, total = [], 0
+        # Paragraphs AND tables, in the order they appear in the file (tables
+        # often hold the facts in worksheets and textbooks).
+        for child in document.element.body.iterchildren():
+            kind = child.tag.rsplit("}", 1)[-1]
+            if kind == "p":
+                paragraph = Paragraph(child, document)
+                text = paragraph.text.strip()
+                if not text:
+                    continue
+                style = ((paragraph.style.name or "")
+                         if paragraph.style else "")
+                if style.startswith(("Heading", "Title")):
+                    parts.append(f"[Chapter: {text[:120]}]")
+                else:
+                    parts.append(text)
+            elif kind == "tbl":
+                text = _table_text(Table(child, document))
+                if not text:
+                    continue
                 parts.append(text)
+            else:
+                continue
+            total += len(text)
+            if total > MAX_BOOK_CHARS * 1.2:
+                break
         title = (document.core_properties.title or "").strip()
     except BookError:
         raise
