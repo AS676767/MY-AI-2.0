@@ -117,7 +117,7 @@ _WITH_NOUN = re.compile(
     re.IGNORECASE | re.DOTALL)
 
 _DRAW_THING = re.compile(
-    _LEAD + r"(?:draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?"
+    _LEAD + r"(?P<verb>draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?"
     r"(?P<what>(?:a|an|the|some)\s+.+)$",
     re.IGNORECASE | re.DOTALL)
 
@@ -126,6 +126,41 @@ _NOT_A_PICTURE = re.compile(
     r"^(?:a|an|the|some)\s+(?:conclusions?|inferences?|comparisons?|"
     r"parallels?|distinctions?|breath|attention|cards?|blood|graphs?|"
     r"tables?|charts?|truth table|number line|lines?\b.*\bbetween)\b",
+    re.IGNORECASE)
+
+# More things students "draw" or "sketch" with words, not with a pencil:
+# "draw an analogy between...", "sketch an outline of my essay", "draw a
+# random number". These are writing or maths help, and drawing a picture for
+# them would be wrong (and would use up the free picture allowance).
+_WRITING_TASK = re.compile(
+    r"^(?:a|an|the|some)\s+(?:"
+    r"analog(?:y|ies)|connections?|contrasts?|similarit(?:y|ies)|"
+    r"lessons?|morals?|"
+    r"(?:rough\s+)?drafts?\b|"
+    r"(?:random|lucky)\b|samples?\b|raffle\b|winners?\b|"
+    r"numbers?\b(?!\s+line)|names?\b|"
+    r"plans?\s+for\s+(?:my|our)\b|"
+    r"outlines?\s+(?:of|for)\s+(?:my|your|our|the|a|an)?\s*(?:\w+\s+)?"
+    r"(?:essay|paper|report|story|speech|presentation|project|argument|"
+    r"chapter|lesson|talk|paragraph|book|novel|poem|article|thesis|"
+    r"assignment|homework)\b)",
+    re.IGNORECASE)
+
+# "Illustrate" also means "explain with an example": "illustrate the idea of
+# gravity" asks for words. A picture of a thing ("illustrate a cat") is fine.
+_ILLUSTRATE_EXPLAIN = re.compile(
+    r"^(?:a|an|the|some)\s+(?:points?|examples?|ideas?|concepts?|"
+    r"differences?|meanings?|themes?|importance|principles?|processes|"
+    r"how|why|what|that)\b",
+    re.IGNORECASE)
+
+# Figures of speech: "paint a picture with words", "...in the reader's mind".
+_WITH_WORDS = re.compile(
+    r"\b(?:with|in|using|through)\s+(?:only\s+|just\s+)?"
+    r"(?:(?:your|my|our|the|some)\s+)?words\b"
+    r"|\bin\s+(?:the\s+reader'?s?|(?:my|your|our|their)|someone'?s)\s+"
+    r"(?:mind|imagination|head)\b"
+    r"|^words\b",
     re.IGNORECASE)
 
 _URL = re.compile(r"https?://|www\.", re.IGNORECASE)
@@ -152,9 +187,15 @@ def find_picture_request(prompt):
     match = _WITH_NOUN.match(text)
     if match is None:
         match = _DRAW_THING.match(text)
-        if match is not None and _NOT_A_PICTURE.match(match.group("what").strip()):
-            return None
+        if match is not None:
+            wanted = match.group("what").strip()
+            if (_NOT_A_PICTURE.match(wanted) or _WRITING_TASK.match(wanted)
+                    or (match.group("verb").lower() == "illustrate"
+                        and _ILLUSTRATE_EXPLAIN.match(wanted))):
+                return None
     if match is None:
+        return None
+    if _WITH_WORDS.search(match.group("what").strip()):
         return None
     what = clean_description(match.group("what"))
     return what or None
