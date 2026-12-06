@@ -62,3 +62,30 @@ def test_markdown_has_clickable_links_and_escapes_brackets():
     assert ("[wikipedia (x)](https://en.wikipedia.org/wiki/Moon_%28satellite%29)"
             in text)
     assert sources_markdown([]) == ""
+
+
+def test_fandom_pages_get_a_disclosure_note_once():
+    from source_links import community_note, community_notes
+    sources = [
+        {"url": "https://minecraft.fandom.com/wiki/Creeper", "label": "a"},
+        {"url": "https://www.fandom.com/articles/x", "label": "b"},
+        {"url": "https://www.nasa.gov/moon", "label": "c"},
+    ]
+    notes = community_notes(sources)
+    assert len(notes) == 1 and "community-written" in notes[0]
+    text = sources_markdown(sources)
+    assert text.count("community-written") == 1
+    assert "Fandom" in text
+    assert community_note("https://notfandom.com/x") == ""
+    assert community_note("https://fandom.com.evil.org/x") == ""
+
+
+def test_no_note_for_ordinary_sources():
+    text = sources_markdown([{"url": "https://www.nasa.gov/moon", "label": "nasa.gov/moon"}])
+    assert "Note:" not in text
+
+
+def test_system_prompt_tells_model_to_disclose_fandom():
+    from chat_logic import build_system_message
+    content = build_system_message([])["content"]
+    assert "Fandom" in content and "may contain mistakes" in content
