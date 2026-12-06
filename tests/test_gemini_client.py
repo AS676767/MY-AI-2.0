@@ -113,3 +113,11 @@ def test_client_is_made_when_there_is_a_key():
 def test_models_come_from_the_one_config_spot():
     import ai_config
     assert gemini_client.GEMINI_MODELS is ai_config.GEMINI_MODELS
+
+
+def test_a_number_that_merely_contains_429_is_not_a_quota_error():
+    assert not gemini_client._is_quota_error(
+        RuntimeError("request had 14290 tokens"))
+    assert not gemini_client._is_quota_error(RuntimeError("id req_429abc"))
+    assert gemini_client._is_quota_error(RuntimeError("Error code: 429"))
+    assert gemini_client._is_quota_error(api_error(429, "RESOURCE_EXHAUSTED"))
