@@ -24,6 +24,8 @@ Each feature is described in its own section below.
 
 Model names are all in `ai_config.py`, so they are easy to change.
 
+Tavily's free plan is small, so MY AI saves your free searches: the answer to a search is remembered for an hour (so a class asking the same question uses one search), and a plain sum such as "12 x 7" is never searched. These settings are at the top of `chat_logic.py` (`SEARCH_CACHE_SECONDS`, `SEARCH_CACHE_MAX_ENTRIES`).
+
 ## Run it on your own computer
 
 1. Install [Python 3.11 or newer](https://www.python.org/downloads/).

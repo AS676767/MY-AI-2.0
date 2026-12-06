@@ -7,6 +7,9 @@ import datetime
 import logging
 import posixpath
 import re
+import threading
+import time
+from collections import OrderedDict
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
@@ -41,6 +44,12 @@ SEARCH_CHUNKS_PER_SOURCE = 3    # best passages Tavily returns per page
 # pushed the model into answering from the wrong material.
 SEARCH_MIN_SCORE = 0.3
 SEARCH_QUERY_MAX_CHARS = 380    # Tavily accepts at most 400 characters
+# Tavily's free plan has a small monthly allowance and an "advanced" search
+# costs 2 credits. The answers of recent searches are remembered for a while,
+# so the same question (very common at school: a whole class asks about the
+# same homework topic) costs one search instead of one per student.
+SEARCH_CACHE_SECONDS = 3600     # how long a search result is remembered
+SEARCH_CACHE_MAX_ENTRIES = 200  # most searches remembered at once
 PAGE_EXCERPT_CHARS = 2500       # longest piece of full page text kept per source
 TOTAL_SOURCE_CHARS = 14000      # most source text ever sent to the model
 
@@ -312,6 +321,66 @@ def is_small_talk(question):
     return not kept or " ".join(kept) in _SMALL_TALK
 
 
+_search_cache = OrderedDict()   # key -> (time saved, Tavily result)
+_search_cache_lock = threading.Lock()
+
+
+def _cache_key(options, with_images):
+    """What makes two searches the same: the words and the settings."""
+    query = " ".join(str(options["query"]).lower().split())
+    return (query, options["max_results"], bool(with_images))
+
+
+def _cache_get(key):
+    """A remembered Tavily result that is still fresh, or None."""
+    with _search_cache_lock:
+        saved = _search_cache.get(key)
+        if saved is None:
+            return None
+        if time.monotonic() - saved[0] > SEARCH_CACHE_SECONDS:
+            del _search_cache[key]
+            return None
+        _search_cache.move_to_end(key)
+        return saved[1]
+
+
+def _cache_put(key, results):
+    """Remember a Tavily result (only ones that found something)."""
+    if not isinstance(results, dict) or not results.get("results"):
+        return
+    with _search_cache_lock:
+        _search_cache[key] = (time.monotonic(), results)
+        _search_cache.move_to_end(key)
+        while len(_search_cache) > SEARCH_CACHE_MAX_ENTRIES:
+            _search_cache.popitem(last=False)
+
+
+def clear_search_cache():
+    """Forget every remembered search (used by the tests)."""
+    with _search_cache_lock:
+        _search_cache.clear()
+
+
+_ARITHMETIC = re.compile(
+    r"^(?:(?:what\s+is|what's|whats|calculate|compute|solve|work\s+out)\s+)?"
+    r"[\d\s.,+\-*/x×÷^()%=?]+$")
+
+
+def is_plain_arithmetic(question):
+    """True for a message that is only a sum such as "12 x 7" or "what is 15% of 80".
+
+    The model works these out itself; searching websites for them only uses
+    up the free search allowance. Words are not matched ("what is 5 apples"
+    is a normal question), only digits and maths signs.
+    """
+    text = str(question or "").lower().replace("’", "'").strip()
+    text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
+    text = text.rstrip(" ?.!")
+    if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^%]", text):
+        return False
+    return bool(_ARITHMETIC.match(text))
+
+
 def _good_enough(result):
     """False for a search result that Tavily scored as a weak match."""
     score = result.get("score")
@@ -328,9 +397,9 @@ def _search(tavily_client, question, max_results, with_images, history=None):
     """
     if tavily_client is None:
         return [], []
-    if is_small_talk(question):
-        # "hi", "thanks", "who are you": nothing to look up, so no search
-        # (saves the free Tavily allowance and makes the reply faster).
+    if is_small_talk(question) or is_plain_arithmetic(question):
+        # "hi", "thanks", "who are you", "12 x 7": nothing to look up, so no
+        # search (saves the free Tavily allowance and makes the reply faster).
         return [], []
 
     approved_domains = get_approved_domains()
@@ -342,21 +411,25 @@ def _search(tavily_client, question, max_results, with_images, history=None):
         include_raw_content=True,
         include_domains=approved_domains,
     )
-    try:
-        if with_images:
-            try:
-                results = tavily_client.search(
-                    include_images=True, include_image_descriptions=True,
-                    **options)
-            except TypeError:
-                # An older Tavily package without picture options: still
-                # search for text.
+    cache_key = _cache_key(options, with_images)
+    results = _cache_get(cache_key)
+    if results is None:
+        try:
+            if with_images:
+                try:
+                    results = tavily_client.search(
+                        include_images=True, include_image_descriptions=True,
+                        **options)
+                except TypeError:
+                    # An older Tavily package without picture options: still
+                    # search for text.
+                    results = tavily_client.search(**options)
+            else:
                 results = tavily_client.search(**options)
-        else:
-            results = tavily_client.search(**options)
-    except Exception as error:
-        logger.warning("Tavily search failed: %s", error)
-        return [], []
+        except Exception as error:
+            logger.warning("Tavily search failed: %s", error)
+            return [], []
+        _cache_put(cache_key, results)
 
     if not isinstance(results, dict):
         return [], []
