@@ -172,7 +172,26 @@ def test_safety_sample_covers_start_middle_and_end():
     book = book_from_text(text)
     sample = sample_for_safety(book)
     assert "A" in sample and "B" in sample and "C" in sample
-    assert len(sample) < 12000
+    assert len(sample) < 25000
+
+
+def test_safety_sample_includes_first_and_last_characters():
+    text = "START" + ("x" * 100000) + "THE-END"
+    sample = sample_for_safety(book_from_text(text))
+    assert sample.startswith("START") and sample.endswith("THE-END")
+
+
+def test_safety_sample_looks_at_eight_places_spread_across_the_book():
+    # Give every part of the book its own letter so we can see where the
+    # pieces came from: 8 pieces, none from the same place.
+    letters = "ABCDEFGHIJKLMNOPQRST"
+    text = "".join(letter * 10000 for letter in letters)
+    pieces = sample_for_safety(book_from_text(text)).split("\n\n[...]\n\n")
+    assert len(pieces) == book_reader.SAFETY_SAMPLES == 8
+    assert all(len(p) == book_reader.SAFETY_SAMPLE_CHARS for p in pieces)
+    first_letters = [p[0] for p in pieces]
+    assert len(set(first_letters)) >= 7      # spread out, not bunched together
+    assert first_letters == sorted(first_letters)
 
 
 def test_short_book_is_checked_in_full():

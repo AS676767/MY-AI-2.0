@@ -100,7 +100,7 @@ Paste a link in the chat (or open **🔗 Analyze a website** above the chat) and
 
 Open **📚 Analyze a book**, upload a PDF, EPUB or Word (.docx) file (or paste text) and press **Load this book**. Then ask questions, or ask for a summary, themes, characters or comparisons. Answers point to pages or chapters where they can.
 
-- The book is first checked as suitable for students. If it isn't, MY AI politely refuses and does not use it.
+- The book is first checked as suitable for students, using eight pieces spread evenly from the first page to the last (a short book is checked in full), in one model call. If it isn't suitable, MY AI politely refuses and does not use it.
 - The book is read once and kept for the chat, so follow-up questions are fast. **Remove the book**, **New Chat** or **Clear Current Chat** forget it.
 - With a `GEMINI_API_KEY`, the book goes to a free-tier Gemini model (names are in `ai_config.py`; check [Google's pricing page](https://ai.google.dev/gemini-api/docs/pricing) now and then and edit the list). If Gemini is busy (HTTP 429) MY AI says to try again in a minute. If Gemini fails, or there is no key, MY AI cuts the book into pieces, saves them in a small in-memory ChromaDB (`rag.py`) and answers with Groq from the best-matching pieces, saying so.
 - Limits: 25 MB per file, about 800,000 characters of text (longer books are cut and the answer says so). Scanned PDFs (pictures of pages) can't be read yet.
