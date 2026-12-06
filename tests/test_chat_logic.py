@@ -574,3 +574,36 @@ def test_neutralize_markers_keeps_normal_text():
     assert neutralize_markers("a < b and c > d, 1 << 2") == "a < b and c > d, 1 << 2"
     assert neutralize_markers("x <<<<< y >>>>>>") == "x << y >>"
     assert neutralize_markers(None) == ""
+
+
+# ---------- Questions about a shared web page ----------
+
+from chat_logic import is_about_shared_page  # noqa: E402
+
+
+@pytest.mark.parametrize("question", [
+    "Why?", "who wrote it?", "What does the article say about lava?",
+    "Summarize the second paragraph", "Is this site trustworthy?",
+])
+def test_questions_about_the_shared_page_are_recognised(question):
+    assert is_about_shared_page(question)
+
+
+@pytest.mark.parametrize("question", [
+    "What is photosynthesis?", "Define osmosis", "How tall is Mount Everest?",
+])
+def test_separate_complete_questions_are_not_about_the_page(question):
+    assert not is_about_shared_page(question)
+
+
+def test_an_earlier_message_with_a_link_is_not_used_to_build_a_search():
+    chat = [
+        {"role": "user", "content":
+            "Please summarize this page and explain the main ideas: "
+            "https://example.com/volcano"},
+        {"role": "assistant", "content": "It is about volcanoes."},
+    ]
+    assert build_search_query("Why?", chat) == "Why?"
+    # an earlier plain question is still found behind the link message
+    chat.insert(0, {"role": "user", "content": "What is lava?"})
+    assert build_search_query("Why?", chat).startswith("What is lava?")

@@ -200,3 +200,22 @@ def test_page_label_is_plain_text_and_short():
     assert len(page_label({"title": "x" * 500})) <= 80
     assert page_label({"title": ""}) == "a web page"
     assert page_label(None) == "a web page"
+
+
+def test_questions_about_a_shared_page_use_the_page_not_a_search():
+    groq_client = fake_groq("It was written by a volcano scientist.")
+    app, fetch, _, tavily_client = run(
+        "Summarize https://example.com/volcano", groq_client,
+        followups=("Who wrote the article?",))
+    assert not app.error
+    tavily_client.search.assert_not_called()
+    assert "hot rock reaches the surface" in system_prompt(groq_client)
+
+
+def test_a_separate_question_while_a_page_is_shared_still_searches():
+    groq_client = fake_groq("Plants make food from sunlight.")
+    app, _, _, tavily_client = run(
+        "Summarize https://example.com/volcano", groq_client,
+        followups=("What is photosynthesis?",))
+    assert not app.error
+    tavily_client.search.assert_called_once()
