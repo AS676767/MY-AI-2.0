@@ -134,6 +134,17 @@ def parse_verdict(reply):
     return UNCHECKED
 
 
+def neutralize_markers(text):
+    """Make text safe to place between <<<MARKER ... MARKER>>> lines.
+
+    Text copied from a website or a book is untrusted: it could contain its
+    own "MARKER>>>" line to pretend the quoted part has ended and that
+    instructions follow. Runs of three or more angle brackets are shortened,
+    so such a fake end line can never match the real one.
+    """
+    return re.sub(r"<{3,}|>{3,}", lambda m: m.group(0)[0] * 2, str(text or ""))
+
+
 def check_text_age_appropriate(client, text, what="web page", title="", url="",
                                system_prompt=CLASSIFIER_SYSTEM_PROMPT):
     """Ask the model whether `text` is suitable for students.
@@ -142,11 +153,11 @@ def check_text_age_appropriate(client, text, what="web page", title="", url="",
     """
     description = f"Type of content: {what}\n"
     if title:
-        description += f"Title: {title}\n"
+        description += f"Title: {neutralize_markers(title)}\n"
     if url:
-        description += f"Address: {url}\n"
+        description += f"Address: {neutralize_markers(url)}\n"
     user_message = (
-        f"{description}\n<<<CONTENT\n{text}\nCONTENT>>>\n\n"
+        f"{description}\n<<<CONTENT\n{neutralize_markers(text)}\nCONTENT>>>\n\n"
         "Is this suitable for students? Reply with exactly one word: "
         "SAFE or UNSAFE."
     )
