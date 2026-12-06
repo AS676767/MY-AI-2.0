@@ -254,6 +254,28 @@ def _looks_like_follow_up(question):
     return len(words) <= 8 and bool(_REFERRING_WORDS & set(words))
 
 
+_URL_IN_TEXT = re.compile(r"https?://|\bwww\.", re.IGNORECASE)
+
+# Words that show a question is about the web page the student shared.
+_PAGE_WORDS = {
+    "page", "article", "website", "site", "link", "author", "writer",
+    "passage", "text", "post", "section", "paragraph", "summary",
+    "summarize", "summarise",
+}
+
+
+def is_about_shared_page(question):
+    """True for a question that is about the web page the student shared.
+
+    "Why?", "who wrote it?" or "what does the article say about lava?" are
+    answered from the page text. Searching the approved websites for them
+    only uses up the free Tavily allowance and brings in unrelated sources.
+    A complete, separate question ("What is photosynthesis?") is not.
+    """
+    words = set(re.findall(r"[a-z0-9']+", str(question or "").lower()))
+    return _looks_like_follow_up(question) or bool(words & _PAGE_WORDS)
+
+
 def build_search_query(question, history=None):
     """The text sent to the search engine for a question.
 
@@ -270,7 +292,12 @@ def build_search_query(question, history=None):
     for message in reversed(history):
         if (isinstance(message, dict) and message.get("role") == "user"
                 and str(message.get("content", "")).strip()):
-            previous = " ".join(str(message["content"]).split())
+            text = " ".join(str(message["content"]).split())
+            if _URL_IN_TEXT.search(text):
+                # A shared link ("Please summarize this page: https://...")
+                # says nothing about the topic, so it's not search material.
+                continue
+            previous = text
             break
     if not previous or previous == question:
         return question[:SEARCH_QUERY_MAX_CHARS]

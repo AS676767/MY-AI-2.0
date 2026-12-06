@@ -7,48 +7,50 @@ left half of the page white. Here the app takes over completely: every part
 of the page gets its colour from one of the two palettes below, whatever
 Streamlit's own theme is set to.
 
-Look: calm and minimal, with no solid lines. Areas are told apart by soft
-tints and gentle shadows instead of borders, and the page has a very faint
-glow of colour at the top.
+Look: calm, simple and fresh, with no solid lines. Areas are told apart by
+soft tints and gentle shadows instead of borders, the page has a very faint
+glow of teal at the top, and the chat sits in one narrow, easy-to-read column.
+The student's messages are soft rounded cards; MY AI's answers are plain text
+on the page, with no box around them.
 """
 
 LIGHT = {
-    "bg": "#ffffff",              # page background
-    "text": "#202938",            # normal text and headings
-    "muted": "#556070",           # captions and small print
-    "sidebar_bg": "#f4f6fa",
+    "bg": "#fbfcfb",              # page background
+    "text": "#1f2933",            # normal text and headings
+    "muted": "#56646d",           # captions and small print
+    "sidebar_bg": "#f1f5f4",
     "surface": "#ffffff",         # input box, buttons
-    "bubble": "#f4f6fa",          # AI answer bubble
-    "bubble_user": "#e8edff",     # student's message bubble
-    "border": "#d5dae3",          # only used for the keyboard focus ring
-    "glow": "#eceeff",            # faint colour at the top of the page
-    "shadow": "rgba(32, 41, 56, 0.10)",
-    "accent": "#4338ca",          # links, focus rings
-    "code_bg": "#eef1f6",
-    "switch_off": "#7e8799",      # dark-mode switch: track when off
-    "switch_ring": "#566174",     # ... and its clear outline
+    "bubble": "#f3f6f5",          # AI answer bubble
+    "bubble_user": "#dcf2ec",     # student's message bubble (soft mint)
+    "border": "#d3dcdb",          # only used for the keyboard focus ring
+    "glow": "#e4f5f1",            # faint colour at the top of the page
+    "shadow": "rgba(31, 41, 51, 0.09)",
+    "accent": "#0f766e",          # links, focus rings (teal)
+    "code_bg": "#ebf0ef",
+    "switch_off": "#74808a",      # dark-mode switch: track when off
+    "switch_ring": "#4d5964",     # ... and its clear outline
     "switch_thumb": "#ffffff",    # ... round knob (off)
     "switch_thumb_on": "#ffffff", # ... round knob (on)
     "scheme": "light",
 }
 
 DARK = {
-    "bg": "#0f1117",
-    "text": "#e8eaf0",
-    "muted": "#a9b2c3",
-    "sidebar_bg": "#171a23",
-    "surface": "#1d212c",
-    "bubble": "#171b26",
-    "bubble_user": "#232a45",
-    "border": "#303648",
-    "glow": "#191c33",
+    "bg": "#0f1415",
+    "text": "#e7ecec",
+    "muted": "#a3b0b0",
+    "sidebar_bg": "#151b1c",
+    "surface": "#1b2223",
+    "bubble": "#161d1e",
+    "bubble_user": "#1d3a38",
+    "border": "#2d3a3b",
+    "glow": "#112624",
     "shadow": "rgba(0, 0, 0, 0.45)",
-    "accent": "#9aa5ff",
-    "code_bg": "#222736",
-    "switch_off": "#7d879b",
-    "switch_ring": "#c3cad8",
+    "accent": "#5eead4",
+    "code_bg": "#212a2b",
+    "switch_off": "#7b8a8b",
+    "switch_ring": "#c2cfcf",
     "switch_thumb": "#ffffff",
-    "switch_thumb_on": "#0f1117",
+    "switch_thumb_on": "#0f1415",
     "scheme": "dark",
 }
 
@@ -96,6 +98,22 @@ def build_css(mode):
     [data-testid="stHeader"] {{
         background-color: transparent !important;
         color: {c["text"]} !important;
+    }}
+
+    /* One clean font everywhere (the device's own, so nothing is downloaded) */
+    .stApp, .stApp button, .stApp textarea, .stApp input {{
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
+            Arial, sans-serif !important;
+        -webkit-font-smoothing: antialiased;
+    }}
+
+    /* The chat sits in one narrow, easy-to-read column, and the message box
+       lines up with it */
+    [data-testid="stMainBlockContainer"],
+    [data-testid="stBottomBlockContainer"] {{
+        max-width: 52rem !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
     }}
 
     /* The strip behind the message box matches the page */
@@ -172,33 +190,37 @@ def build_css(mode):
 
     /* Welcome heading */
     .main-title {{
-        font-size: 2.4rem;
-        font-weight: 600;
-        letter-spacing: -0.02em;
+        font-size: 2.3rem;
+        font-weight: 650;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
         text-align: center;
-        margin: 3rem 0 0.5rem 0;
+        margin: 4rem 0 0.6rem 0;
         color: {c["text"]};
     }}
 
     .subtitle {{
         text-align: center;
-        font-size: 1.1rem;
+        font-size: 1.05rem;
         margin-bottom: 2rem;
         color: {c["muted"]};
     }}
 
-    /* Chat bubbles: soft tint, no border */
+    /* MY AI's answers: plain text on the page, no box (simple and easy to read) */
     [data-testid="stChatMessage"] {{
-        background-color: {c["bubble"]} !important;
+        background-color: transparent !important;
         border: none !important;
         border-radius: 18px;
-        padding: 14px 20px;
-        box-shadow: 0 1px 10px {c["shadow"]};
+        padding: 10px 6px;
+        box-shadow: none;
     }}
 
+    /* The student's messages: a soft rounded card in the accent tint */
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]),
     [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {{
         background-color: {c["bubble_user"]} !important;
+        border-radius: 20px;
+        padding: 12px 20px;
     }}
 
     /* Message box: floats on a soft shadow instead of an outline */
@@ -206,11 +228,11 @@ def build_css(mode):
     [data-testid="stChatInput"] > div {{
         background-color: {c["surface"]} !important;
         border: none !important;
-        border-radius: 22px;
+        border-radius: 28px;
     }}
 
     [data-testid="stChatInput"] {{
-        box-shadow: 0 4px 22px {c["shadow"]};
+        box-shadow: 0 4px 24px {c["shadow"]};
     }}
 
     [data-testid="stChatInput"]:focus-within {{
@@ -223,7 +245,7 @@ def build_css(mode):
         color: {c["text"]} !important;
         -webkit-text-fill-color: {c["text"]} !important;
         border: none !important;
-        border-radius: 22px;
+        border-radius: 28px;
     }}
 
     [data-testid="stChatInput"] textarea::placeholder {{
@@ -246,7 +268,7 @@ def build_css(mode):
         background-color: {c["surface"]} !important;
         color: {c["text"]} !important;
         border: none !important;
-        border-radius: 12px;
+        border-radius: 999px;
         box-shadow: 0 1px 6px {c["shadow"]};
         transition: box-shadow 0.15s ease, color 0.15s ease;
     }}
@@ -299,6 +321,7 @@ def build_css(mode):
         box-shadow: none;
         min-height: 2.2rem;
         padding: 0.25rem 0.6rem;
+        border-radius: 12px;
     }}
 
     [class*="st-key-chat_item_"] button:hover {{

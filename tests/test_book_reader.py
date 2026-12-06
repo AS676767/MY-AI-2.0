@@ -100,6 +100,44 @@ def test_docx_headings_become_chapters_and_title_is_used():
     assert book.title == "My Word Book"
 
 
+def test_docx_tables_are_read_in_order_and_merged_cells_not_repeated():
+    from docx import Document
+    document = Document()
+    document.add_heading("Planets", level=1)
+    document.add_paragraph("Before the table. " * 15)
+    table = document.add_table(rows=2, cols=3)
+    table.cell(0, 0).text = "Planet"
+    table.cell(0, 1).text = "Moons"
+    table.cell(0, 2).text = "Moons"
+    table.cell(1, 0).text = "Mars"
+    table.cell(1, 1).text = "two"
+    table.cell(1, 2).text = "two"
+    table.cell(0, 1).merge(table.cell(0, 2))
+    document.add_paragraph("After the table. " * 15)
+    buffer = io.BytesIO()
+    document.save(buffer)
+    book = load_book("t.docx", buffer.getvalue())
+    assert "Planet | Moons" in book.text
+    assert "Mars | two | two" in book.text or "Mars | two" in book.text
+    assert "Planet | Moons | Moons" not in book.text
+    assert (book.text.index("Before the table")
+            < book.text.index("Mars")
+            < book.text.index("After the table"))
+
+
+def test_docx_with_only_a_table_is_still_readable():
+    from docx import Document
+    document = Document()
+    table = document.add_table(rows=6, cols=2)
+    for number, row in enumerate(table.rows):
+        row.cells[0].text = f"Fact number {number}"
+        row.cells[1].text = "A lighthouse keeper watched the harbour. " * 2
+    buffer = io.BytesIO()
+    document.save(buffer)
+    book = load_book("t.docx", buffer.getvalue())
+    assert "Fact number 3 | A lighthouse keeper" in book.text
+
+
 def test_epub_chapters_are_marked(tmp_path):
     book = load_book("x.epub", make_epub(tmp_path))
     assert "[Chapter: The Storm]" in book.text

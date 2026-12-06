@@ -8,6 +8,7 @@ from answer_images import get_answer_pictures
 from friendly_errors import report_error
 from chat_logic import (
     build_system_message,
+    is_about_shared_page,
     search_approved_with_images,
     stream_answer,
     trim_history,
@@ -591,6 +592,11 @@ if prompt:
                 st.session_state.pop("picture", None)
                 page_notes = outcome.page
                 retrieved_matches = []   # the page itself is the source
+            elif active_page and is_about_shared_page(prompt):
+                # A question about the shared page is answered from the
+                # page itself: no search (saves the free Tavily allowance
+                # and keeps unrelated sources out of the answer).
+                retrieved_matches = []
             else:
                 with st.spinner("Searching approved sources..."):
                     # Never raises: a Tavily error or empty result just means
