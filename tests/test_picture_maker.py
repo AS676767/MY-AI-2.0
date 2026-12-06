@@ -100,6 +100,47 @@ def test_other_messages_are_not_drawing_requests(text):
     assert find_picture_request(text) is None
 
 
+@pytest.mark.parametrize("text", [
+    # Writing help that uses the word "draw", "sketch", "paint" or "illustrate".
+    "Draw an analogy between the heart and a pump",
+    "draw a connection between the two characters",
+    "draw a contrast between cats and dogs",
+    "Draw a similarity between mitosis and meiosis",
+    "draw a lesson from the story",
+    "Sketch an outline of my essay on the Roman Empire",
+    "sketch a rough draft of an essay",
+    "sketch a plan for my study schedule",
+    "illustrate the idea of gravity in a short paragraph",
+    "illustrate a point with an example",
+    "Illustrate an example of a metaphor",
+    "illustrate the difference between speed and velocity",
+    # Maths and chance.
+    "draw a random number",
+    "draw a sample of 5 cards",
+    # Figures of speech.
+    "Paint a picture with words about the ocean",
+    "paint a picture of the ocean using only words",
+    "draw a picture in the reader's mind",
+    "Create a picture of a cat in words",
+])
+def test_writing_and_maths_requests_are_not_drawing_requests(text):
+    assert find_picture_request(text) is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("sketch an outline of Canada", "an outline of Canada"),
+    ("draw a diagram of a plant cell", "a diagram of a plant cell"),
+    ("draw a timeline of WW2", "a timeline of WW2"),
+    ("illustrate a cat", "a cat"),
+    ("illustrate the water cycle", "the water cycle"),
+    ("sketch a floor plan of a house", "a floor plan of a house"),
+    ("draw a picture of a character in a story", "a character in a story"),
+    ("paint a sunset over the sea", "a sunset over the sea"),
+])
+def test_real_drawing_requests_that_look_a_bit_like_writing_still_work(text, expected):
+    assert find_picture_request(text) == expected
+
+
 def test_long_descriptions_are_cut():
     found = find_picture_request("draw a " + "very " * 200 + "big cat")
     assert found is None or len(found) <= 400
