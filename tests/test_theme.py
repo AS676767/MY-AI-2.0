@@ -171,3 +171,27 @@ def test_system_dark_theme_is_the_starting_point():
         app.run()
         assert DARK["bg"] in css_in(app)
         assert app.toggle(key="dark_mode").value is True
+
+
+def test_fresh_look_narrow_column_plain_answers_and_card_for_student():
+    """The refreshed basic look: one narrow chat column, MY AI's answers as
+    plain text (no box), the student's messages as soft rounded cards, a
+    pill-shaped message box, and one clean font."""
+    for mode in ("light", "dark"):
+        css = build_css(mode)
+        c = get_palette(mode)
+        assert "max-width: 52rem" in css
+        assert "stBottomBlockContainer" in css          # box lines up with the column
+        assert "border-radius: 28px" in css             # pill message box
+        assert "system-ui" in css                       # device font, nothing downloaded
+        assert "@import" not in css and "http" not in css
+        # The student's card uses the tint; answers have no background of their own.
+        assert c["bubble_user"] in css
+        assert "background-color: transparent !important;\n        border: none !important;\n        border-radius: 18px" in css
+
+
+def test_look_keeps_good_contrast_for_links_and_cards():
+    for palette in (LIGHT, DARK):
+        assert contrast(palette["accent"], palette["bg"]) >= 4.5
+        assert contrast(palette["accent"], palette["bubble_user"]) >= 4.5
+        assert contrast(palette["muted"], palette["bubble_user"]) >= 4.5
