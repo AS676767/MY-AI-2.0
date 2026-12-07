@@ -65,7 +65,13 @@ def _convert(text, state):
             before, after_mark, after = _OPENERS[state["open"]]
             end = text.find(after_mark, i)
             if end == -1:
-                state["held"] += text[i:]
+                rest = text[i:]
+                if rest.endswith("\\"):
+                    # The closing mark may be split in two pieces ("\\" now,
+                    # ")" next): keep the backslash for the next piece.
+                    state["tail"] = "\\"
+                    rest = rest[:-1]
+                state["held"] += rest
                 if len(state["held"]) > _MAX_FORMULA_CHARS:
                     out.append(state["open"] + state["held"])
                     state["open"] = None
@@ -92,11 +98,8 @@ def stream_with_math_delimiters(pieces):
             continue
         text = state["tail"] + piece
         state["tail"] = ""
-        # A closing mark may be split across pieces too: keep a lone
-        # trailing backslash for the next piece.
-        if state["open"] is not None and text.endswith("\\"):
-            state["tail"] = "\\"
-            text = text[:-1]
+        # (A backslash at the very end of a piece, which may start or finish
+        # a \( \) / \[ \] mark, is kept back by _convert for the next piece.)
         shown = _convert(text, state)
         if shown:
             yield shown
