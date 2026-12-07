@@ -16,6 +16,7 @@ from approved_sources import APPROVED_SOURCES
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
 from safety import neutralize_markers
+from wellbeing import WELLBEING_RULES, needs_extra_care
 
 logger = logging.getLogger(__name__)
 
@@ -424,6 +425,10 @@ def _search(tavily_client, question, max_results, with_images, history=None):
     """
     if tavily_client is None:
         return [], []
+    if needs_extra_care(question):
+        # A student may be telling MY AI about something serious: that is
+        # private and is never sent to the search engine.
+        return [], []
     if is_small_talk(question) or is_plain_arithmetic(question):
         # "hi", "thanks", "who are you", "12 x 7": nothing to look up, so no
         # search (saves the free Tavily allowance and makes the reply faster).
@@ -694,6 +699,7 @@ def build_system_message(matches, page=None, today=None):
         "Always use clear, age-appropriate language. "
         f"Today's date is {today.strftime('%B %d, %Y').replace(' 0', ' ')}.\n\n"
         f"{ACCURACY_RULES}\n\n"
+        f"{WELLBEING_RULES}\n\n"
         f"{ANSWER_STYLE_RULES}\n\n"
         f"{MARKDOWN_RULES}\n\n"
         f"{MATH_RULES}\n\n"

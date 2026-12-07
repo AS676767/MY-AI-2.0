@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import chat_logic
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
+from wellbeing import WELLBEING_RULES
 from ai_config import GEMINI_VISION_MODELS, GROQ_VISION_MODELS
 from gemini_client import (
     BUSY_MESSAGE,
@@ -77,7 +78,7 @@ VISION_INSTRUCTIONS = (
     "with it."
 )
 
-VISION_INSTRUCTIONS += "\n\n" + MARKDOWN_RULES + "\n\n" + MATH_RULES
+VISION_INSTRUCTIONS += "\n\n" + MARKDOWN_RULES + "\n\n" + MATH_RULES + "\n\n" + WELLBEING_RULES
 
 
 class PictureError(Exception):

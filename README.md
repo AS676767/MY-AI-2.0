@@ -67,6 +67,7 @@ CLOUDFLARE_API_TOKEN = "..."    # optional: creating pictures
 | `web_reader.py`, `safety.py` | Reading a public web page safely, and the age-appropriateness checks |
 | `book_reader.py`, `book_finder.py`, `book_analysis.py`, `rag.py` | Books: reading files, finding public-domain books, answering questions |
 | `vision_analysis.py`, `answer_images.py`, `picture_maker.py` | Uploaded pictures, pictures in answers, creating pictures |
+| `wellbeing.py` | Caring answers when a student is in trouble |
 | `gemini_client.py`, `ai_config.py` | Talking to Gemini, and the model names and limits |
 | `theme.py`, `chat_history.py`, `link_guard.py`, `source_links.py`, `math_format.py` | Look and feel, past chats, link checks, Sources list, formulas |
 | `tests/` | Automatic tests |
@@ -88,6 +89,10 @@ Open **⚙️ Settings** at the bottom of the sidebar and use the **🌙 Dark mo
 ## Settings menu
 
 The sidebar keeps **New Chat** and the recent conversations. Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
+
+## When a student is in trouble
+
+If a student says they want to hurt themselves, that someone is hurting or bullying them, or that they are in danger, MY AI answers with care first: it stays calm and kind, encourages them to tell a trusted adult (parent, teacher, school counselor), mentions 911 for immediate danger and 988 (call or text, US and Canada), and never gives methods or invents phone numbers. The rules are in `wellbeing.py` and are part of the chat, book and picture prompts. Such a message is also never sent to the Tavily search. MY AI is not a replacement for a real person: the answer always points to one.
 
 ## Analyze a website
 
