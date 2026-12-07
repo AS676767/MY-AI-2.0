@@ -10,6 +10,7 @@ No Streamlit code here, so it can be tested on its own. It:
 """
 
 import logging
+import re
 
 from ai_config import (
     GEMINI_MAX_OUTPUT_TOKENS,
@@ -52,8 +53,10 @@ def make_client(api_key):
 
 def _is_quota_error(error):
     text = str(error).upper()
+    # "429" must be a whole number: not the 429 inside "14290 tokens" or an id.
     return (getattr(error, "code", None) == 429
-            or "RESOURCE_EXHAUSTED" in text or "429" in text)
+            or "RESOURCE_EXHAUSTED" in text
+            or re.search(r"\b429\b", text) is not None)
 
 
 def _is_key_error(error):

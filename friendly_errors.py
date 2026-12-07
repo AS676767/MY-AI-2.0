@@ -5,6 +5,7 @@ a student should not see) go to the log instead of the screen.
 """
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -12,6 +13,11 @@ GENERIC_ERROR_MESSAGE = "Sorry, something went wrong. Please try again."
 BUSY_ERROR_MESSAGE = (
     "MY AI is busy right now. Please try again in a minute."
 )
+
+
+# "429" only counts as a whole number: "Error code: 429" yes, but not the
+# 429 inside "Requested 14290 tokens" or a request id like "req_01k429x".
+HTTP_429 = re.compile(r"\b429\b")
 
 
 def _looks_like_rate_limit(error):
@@ -22,7 +28,7 @@ def _looks_like_rate_limit(error):
     text = str(error).lower()
     return (
         "ratelimit" in name
-        or "429" in text
+        or HTTP_429.search(text) is not None
         or "rate limit" in text
         or "too many requests" in text
     )

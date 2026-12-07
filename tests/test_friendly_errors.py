@@ -27,6 +27,15 @@ def test_rate_limit_errors_say_busy():
     ) == BUSY_ERROR_MESSAGE
 
 
+def test_a_number_that_merely_contains_429_is_not_a_rate_limit():
+    for text in ("Request too large: requested 14290 tokens",
+                 "failed (request id req_01k429xyz)",
+                 "Error code: 4290"):
+        assert friendly_error_message(RuntimeError(text)) == GENERIC_ERROR_MESSAGE
+    assert friendly_error_message(
+        RuntimeError("HTTP 429.")) == BUSY_ERROR_MESSAGE
+
+
 def test_report_error_logs_the_details(caplog):
     with caplog.at_level(logging.ERROR):
         message = report_error(ValueError("boom details"))
