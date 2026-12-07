@@ -13,12 +13,29 @@ TITLE_LENGTH = 28
 # discussed) and must not leak into another chat.
 CHAT_CONTEXT_KEYS = ("page_context", "book", "picture", "book_intro_pending")
 
+# The ＋ menu buttons ask a ready-made question. This is the short name to show
+# for it in the sidebar (set along with "pending_prompt", used once).
+PENDING_TITLE_KEY = "pending_title"
+
+
+def short_label(emoji, text):
+    """A sidebar name such as "🔗 example.com" for a ready-made question."""
+    text = " ".join(str(text or "").split())
+    return f"{emoji} {text}".strip() if text else ""
+
 
 def conversation_title(conversation):
-    """A short title: the first thing the student said."""
+    """A short title: the first thing the student said.
+
+    A question that MY AI wrote itself when a student pressed a button (such
+    as "Please summarize this page ...: <link>") carries its own short
+    "title" (for example "🔗 example.com"), so the sidebar doesn't fill up
+    with chats that all have the same name.
+    """
     for message in conversation:
         if message.get("role") == "user" and message.get("content"):
-            text = " ".join(str(message["content"]).split())
+            text = " ".join(str(message.get("title") or "").split()) or " ".join(
+                str(message["content"]).split())
             if len(text) > TITLE_LENGTH:
                 return text[:TITLE_LENGTH].rstrip() + "…"
             return text

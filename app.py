@@ -8,6 +8,7 @@ from answer_images import get_answer_pictures
 from friendly_errors import report_error
 from chat_logic import (
     HISTORY_MAX_CHARS,
+    domain_of,
     build_system_message,
     is_about_shared_page,
     search_approved_with_images,
@@ -23,7 +24,9 @@ from chat_history import (
     conversation_title,
     discard_last_question,
     open_conversation,
+    PENDING_TITLE_KEY,
     save_current_chat,
+    short_label,
     start_new_chat,
 )
 from book_finder import (
@@ -304,6 +307,8 @@ with st.container(key="plus_menu"):
                         f"Please summarize this page and explain the main ideas: "
                         f"{found[0]}"
                     )
+                    st.session_state[PENDING_TITLE_KEY] = short_label(
+                        "🔗", domain_of(found[0]))
                     st.rerun()
                 else:
                     st.warning("Please paste a full web address starting with "
@@ -381,6 +386,8 @@ with st.container(key="plus_menu"):
                         st.session_state.pending_prompt = (
                             "Please give me a short overview of this book: "
                             "what it is about and its main themes.")
+                        st.session_state[PENDING_TITLE_KEY] = short_label(
+                            "📖", found.book.title)
                         st.rerun()
                     else:
                         st.warning(found.message)
@@ -424,6 +431,9 @@ with st.container(key="plus_menu"):
                         st.session_state.pending_prompt = (
                             picture_question.strip()
                             or "What is in this picture? Please explain it simply.")
+                        if not picture_question.strip():
+                            st.session_state[PENDING_TITLE_KEY] = short_label(
+                                "🖼️", new_picture.name)
                         st.rerun()
                     elif verdict == UNSUITABLE:
                         st.session_state.pop("picture", None)
@@ -456,6 +466,8 @@ with st.container(key="plus_menu"):
                     if create_text.strip():
                         st.session_state.pending_prompt = (
                             f"Create a picture of {create_text.strip()}")
+                        st.session_state[PENDING_TITLE_KEY] = short_label(
+                            "🎨", create_text)
                         st.rerun()
                     else:
                         st.warning("Describe the picture first.")
@@ -470,10 +482,16 @@ prompt = st.chat_input("Message My Generative AI...",
 if not prompt:
     # A request made with the ＋ menu (Website tab) above.
     prompt = st.session_state.pop("pending_prompt", None)
+    pending_title = st.session_state.pop(PENDING_TITLE_KEY, None)
+else:
+    pending_title = None
+    st.session_state.pop(PENDING_TITLE_KEY, None)
 
 if prompt:
 
     user_message = {"role": "user", "content": prompt}
+    if pending_title:
+        user_message["title"] = pending_title
     # The picture is shown once, with the first question about it.
     if (active_picture and not extract_urls(prompt)
             and not active_picture.get("shown")):
