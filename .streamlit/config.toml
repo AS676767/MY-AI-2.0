@@ -7,3 +7,10 @@ toolbarMode = "minimal"
 # The colour of switches and highlights (the rest of the colours come from theme.py).
 [theme]
 primaryColor = "#6366f1"
+
+# Biggest file a student can upload, in MB. Streamlit's own limit is 200 MB, so a
+# huge file would be sent to the server before MY AI could say "too big". This
+# matches the book limit in book_reader.py (25 MB); pictures are limited to 10 MB
+# by vision_analysis.py.
+[server]
+maxUploadSize = 25

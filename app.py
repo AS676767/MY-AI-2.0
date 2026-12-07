@@ -7,6 +7,7 @@ from ai_config import IMAGE_GEN_MAX_PER_SESSION, IMAGE_GEN_MAX_REQUEST_CHARS
 from answer_images import get_answer_pictures
 from friendly_errors import report_error
 from chat_logic import (
+    HISTORY_MAX_CHARS,
     build_system_message,
     is_about_shared_page,
     search_approved_with_images,
@@ -460,7 +461,11 @@ with st.container(key="plus_menu"):
 
 # ---------------- USER INPUT ----------------
 
-prompt = st.chat_input("Message My Generative AI...")
+# A message can't be longer than the part of the chat the model reads anyway
+# (chat_logic.HISTORY_MAX_CHARS), so a huge paste is stopped in the message
+# box instead of being stored in the chat and silently cut later.
+prompt = st.chat_input("Message My Generative AI...",
+                       max_chars=HISTORY_MAX_CHARS)
 if not prompt:
     # A request made with the ＋ menu (Website tab) above.
     prompt = st.session_state.pop("pending_prompt", None)
