@@ -7,6 +7,8 @@ from ai_config import IMAGE_GEN_MAX_PER_SESSION, IMAGE_GEN_MAX_REQUEST_CHARS
 from answer_images import get_answer_pictures
 from friendly_errors import report_error
 from chat_logic import (
+    HISTORY_MAX_CHARS,
+    domain_of,
     build_system_message,
     is_about_shared_page,
     search_approved_with_images,
@@ -20,8 +22,11 @@ from source_links import cited_sources, sources_markdown
 from chat_history import (
     clear_current_chat,
     conversation_title,
+    discard_last_question,
     open_conversation,
+    PENDING_TITLE_KEY,
     save_current_chat,
+    short_label,
     start_new_chat,
 )
 from book_finder import (
@@ -302,6 +307,8 @@ with st.container(key="plus_menu"):
                         f"Please summarize this page and explain the main ideas: "
                         f"{found[0]}"
                     )
+                    st.session_state[PENDING_TITLE_KEY] = short_label(
+                        "🔗", domain_of(found[0]))
                     st.rerun()
                 else:
                     st.warning("Please paste a full web address starting with "
@@ -379,6 +386,8 @@ with st.container(key="plus_menu"):
                         st.session_state.pending_prompt = (
                             "Please give me a short overview of this book: "
                             "what it is about and its main themes.")
+                        st.session_state[PENDING_TITLE_KEY] = short_label(
+                            "📖", found.book.title)
                         st.rerun()
                     else:
                         st.warning(found.message)
@@ -422,6 +431,9 @@ with st.container(key="plus_menu"):
                         st.session_state.pending_prompt = (
                             picture_question.strip()
                             or "What is in this picture? Please explain it simply.")
+                        if not picture_question.strip():
+                            st.session_state[PENDING_TITLE_KEY] = short_label(
+                                "🖼️", new_picture.name)
                         st.rerun()
                     elif verdict == UNSUITABLE:
                         st.session_state.pop("picture", None)
@@ -454,20 +466,32 @@ with st.container(key="plus_menu"):
                     if create_text.strip():
                         st.session_state.pending_prompt = (
                             f"Create a picture of {create_text.strip()}")
+                        st.session_state[PENDING_TITLE_KEY] = short_label(
+                            "🎨", create_text)
                         st.rerun()
                     else:
                         st.warning("Describe the picture first.")
 
 # ---------------- USER INPUT ----------------
 
-prompt = st.chat_input("Message My Generative AI...")
+# A message can't be longer than the part of the chat the model reads anyway
+# (chat_logic.HISTORY_MAX_CHARS), so a huge paste is stopped in the message
+# box instead of being stored in the chat and silently cut later.
+prompt = st.chat_input("Message My Generative AI...",
+                       max_chars=HISTORY_MAX_CHARS)
 if not prompt:
     # A request made with the ＋ menu (Website tab) above.
     prompt = st.session_state.pop("pending_prompt", None)
+    pending_title = st.session_state.pop(PENDING_TITLE_KEY, None)
+else:
+    pending_title = None
+    st.session_state.pop(PENDING_TITLE_KEY, None)
 
 if prompt:
 
     user_message = {"role": "user", "content": prompt}
+    if pending_title:
+        user_message["title"] = pending_title
     # The picture is shown once, with the first question about it.
     if (active_picture and not extract_urls(prompt)
             and not active_picture.get("shown")):
@@ -550,7 +574,7 @@ if prompt:
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
-                    st.session_state.messages.pop()
+                    discard_last_question(st.session_state)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -565,7 +589,7 @@ if prompt:
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
-                    st.session_state.messages.pop()
+                    discard_last_question(st.session_state)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -633,7 +657,7 @@ if prompt:
                     "I couldn't put an answer together that time. "
                     "Please try asking again."
                 )
-                st.session_state.messages.pop()
+                discard_last_question(st.session_state)
             else:
                 reply = {"role": "assistant", "content": answer}
                 # The approved pages the answer cited, as clickable links
@@ -658,7 +682,7 @@ if prompt:
         except Exception as e:
             # Details go to the log; the student sees a simple message.
             st.error(report_error(e))
-            st.session_state.messages.pop()
+            discard_last_question(st.session_state)
 
 else:
     draw_chat_list()

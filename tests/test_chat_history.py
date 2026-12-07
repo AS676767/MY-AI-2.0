@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 from chat_history import (
     clear_current_chat,
     conversation_title,
+    discard_last_question,
     open_conversation,
     save_current_chat,
     start_new_chat,
@@ -175,3 +176,108 @@ def test_sidebar_lists_past_chats_and_clicking_one_reopens_it():
         assert len(app.session_state["conversations"][0]) == 4
         assert [m["content"] for m in app.session_state["messages"]
                 if m["role"] == "user"] == ["Second question"]
+
+
+# ---------------- taking back a question that got no answer ----------------
+
+def test_failed_first_question_leaves_no_ghost_chat():
+    state = new_state([{"role": "user", "content": "hello"}])
+    save_current_chat(state)
+    assert len(state["conversations"]) == 1
+
+    assert discard_last_question(state) is True
+
+    assert state["messages"] == []
+    assert state["conversations"] == []
+    assert state["active_conversation"] is None
+    # "New Chat" afterwards has nothing left over either.
+    start_new_chat(state)
+    assert state["conversations"] == []
+
+
+def test_failed_follow_up_keeps_the_earlier_answers_saved():
+    state = new_state(chat("one"))
+    save_current_chat(state)
+    state["messages"].append({"role": "user", "content": "two"})
+    save_current_chat(state)
+
+    assert discard_last_question(state) is True
+
+    assert state["messages"] == chat("one")
+    assert state["conversations"] == [chat("one")]
+    assert state["active_conversation"] == 0
+
+
+def test_a_finished_answer_is_never_removed():
+    state = new_state(chat("one"))
+    save_current_chat(state)
+    assert discard_last_question(state) is False
+    assert state["messages"] == chat("one")
+    assert discard_last_question(new_state()) is False
+
+
+def test_other_saved_chats_are_untouched_and_picture_is_shown_again():
+    state = new_state(chat("old"))
+    start_new_chat(state)
+    state["messages"] = [{"role": "user", "content": "what is this?",
+                          "image": b"png"}]
+    state["picture"] = {"name": "a.png", "shown": True}
+    save_current_chat(state)
+
+    discard_last_question(state)
+
+    assert state["conversations"] == [chat("old")]
+    assert state["picture"]["shown"] is False
+
+
+# ---------------- names for ready-made questions ----------------
+
+def test_a_ready_made_question_uses_its_own_short_title():
+    from chat_history import short_label
+    chat_with_title = [
+        {"role": "user", "title": "🔗 example.com",
+         "content": "Please summarize this page and explain the main ideas: "
+                    "https://example.com/volcano"},
+        {"role": "assistant", "content": "Volcanoes are..."},
+    ]
+    assert conversation_title(chat_with_title) == "🔗 example.com"
+    # Without a title the question itself is used, as before.
+    assert conversation_title(chat("hi there")) == "hi there"
+    # An empty or missing title falls back to the question.
+    blank = [{"role": "user", "title": "  ", "content": "Why?"}]
+    assert conversation_title(blank) == "Why?"
+    # Long names are shortened like any other title.
+    long_one = [{"role": "user", "title": "📖 " + "x" * 80, "content": "q"}]
+    assert conversation_title(long_one).endswith("…")
+    assert short_label("🎨", "  a   dragon ") == "🎨 a dragon"
+    assert short_label("🎨", "   ") == ""
+
+
+def test_website_box_chat_is_named_after_the_site_not_the_question():
+    from tests.test_app_website import PAGE, run
+    from tests.test_app_fallback import fake_groq
+    groq_client = fake_groq("Volcanoes are openings in the Earth.")
+    app, _, _, _ = run("https://example.com/volcano", groq_client,
+                       use_box=True)
+    assert not app.exception
+    first = app.session_state["messages"][0]
+    assert first["title"] == "🔗 example.com"
+    assert first["content"].startswith("Please summarize this page")
+    assert app.session_state["conversations"][0] == app.session_state["messages"]
+    assert conversation_title(app.session_state["conversations"][0]) \
+        == "🔗 example.com"
+    assert "pending_title" not in app.session_state
+    # The model still only gets role and content.
+    sent = groq_client.chat.completions.create.call_args.kwargs["messages"]
+    assert all(set(m) == {"role", "content"} for m in sent)
+
+
+def test_a_typed_question_never_gets_a_leftover_title():
+    from tests.test_app_website import run
+    from tests.test_app_fallback import fake_groq
+    groq_client = fake_groq("It is blue.")
+    app, _, _, _ = run("Why is the sky blue?", groq_client,
+                       preset={"pending_title": "🔗 stale.example"})
+    first = app.session_state["messages"][0]
+    assert "title" not in first
+    assert "pending_title" not in app.session_state

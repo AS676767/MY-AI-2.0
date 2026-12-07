@@ -89,3 +89,46 @@ def test_app_shows_and_keeps_formulas_in_dollar_style():
     assert "$$\nc^2 = a^2 + b^2\n$$" in shown
     assert "\\(" not in app.session_state.messages[-1]["content"]
     assert "LaTeX" in system_prompt_sent(groq_client)
+
+
+# ---- a mark split between two streamed pieces, however the text is cut ----
+
+def _cut_everywhere(text):
+    """Every way of cutting `text` into two pieces, plus one into single characters."""
+    for i in range(1, len(text)):
+        yield [text[:i], text[i:]]
+    yield list(text)
+
+
+def test_closing_mark_split_in_the_same_piece_as_its_opener():
+    # "\)" arrives as "\" then ")", and the opener came in the same piece.
+    assert stream("Cost \\(y\\", ") now") == "Cost $y$ now"
+    assert stream("a \\[ x_i \\", "] ok") == "a \n\n$$\nx_i\n$$\n\n ok"
+
+
+def test_text_after_a_split_closing_mark_is_not_held_back():
+    pieces = ["Use \\(x\\", ") and then a long ", "sentence follows."]
+    shown = list(stream_with_math_delimiters(iter(pieces)))
+    assert "".join(shown) == "Use $x$ and then a long sentence follows."
+    # The formula was closed, so later text streams out straight away.
+    assert shown[-1].endswith("sentence follows.")
+
+
+def test_escaped_backslash_pair_is_never_split_or_lost():
+    text = "A formula \\[a\\] then a double backslash \\\\ and done"
+    whole = with_math_delimiters(text)
+    assert "\\\\ and done" in whole
+    for pieces in _cut_everywhere(text):
+        assert "".join(stream_with_math_delimiters(iter(pieces))) == whole
+
+
+def test_result_does_not_depend_on_where_the_stream_is_cut():
+    texts = [
+        "Use \\(x^2\\) and \\[a+b\\] then \\\\ done \\ end. Cost \\$5 and \\(y\\)",
+        "Math: \\( \\frac{a}{b} \\) and \\[ \\sum_{i} x_i \\] ok\\",
+        "Never closed \\(x + 1 and then text",
+    ]
+    for text in texts:
+        whole = with_math_delimiters(text)
+        for pieces in _cut_everywhere(text):
+            assert "".join(stream_with_math_delimiters(iter(pieces))) == whole
