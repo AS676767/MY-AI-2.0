@@ -39,6 +39,37 @@ def save_current_chat(state):
         state["active_conversation"] = len(conversations) - 1
 
 
+def discard_last_question(state):
+    """Take back the student's last question after MY AI could not answer it
+    (an error, or an empty reply), so the chat on screen and the saved list
+    stay in step.
+
+    Without this, a failed first question stayed in the sidebar as a "ghost"
+    chat that the screen no longer showed (and "New Chat" kept it for good).
+    Only a question is removed, never a finished answer. Returns True if
+    something was removed."""
+    messages = state.get("messages") or []
+    if not messages or messages[-1].get("role") != "user":
+        return False
+    removed = messages.pop()
+    if removed.get("image"):
+        # The picture was shown with this question: show it again when the
+        # student tries again.
+        picture = state.get("picture")
+        if isinstance(picture, dict):
+            picture["shown"] = False
+    conversations = state.get("conversations") or []
+    active = state.get("active_conversation")
+    if active is not None and 0 <= active < len(conversations):
+        if messages:
+            conversations[active] = list(messages)
+        else:
+            # Nothing is left on screen: the saved copy was only this question.
+            conversations.pop(active)
+            state["active_conversation"] = None
+    return True
+
+
 def _clear_chat_context(state):
     for key in CHAT_CONTEXT_KEYS:
         state.pop(key, None)

@@ -8,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 from chat_history import (
     clear_current_chat,
     conversation_title,
+    discard_last_question,
     open_conversation,
     save_current_chat,
     start_new_chat,
@@ -175,3 +176,55 @@ def test_sidebar_lists_past_chats_and_clicking_one_reopens_it():
         assert len(app.session_state["conversations"][0]) == 4
         assert [m["content"] for m in app.session_state["messages"]
                 if m["role"] == "user"] == ["Second question"]
+
+
+# ---------------- taking back a question that got no answer ----------------
+
+def test_failed_first_question_leaves_no_ghost_chat():
+    state = new_state([{"role": "user", "content": "hello"}])
+    save_current_chat(state)
+    assert len(state["conversations"]) == 1
+
+    assert discard_last_question(state) is True
+
+    assert state["messages"] == []
+    assert state["conversations"] == []
+    assert state["active_conversation"] is None
+    # "New Chat" afterwards has nothing left over either.
+    start_new_chat(state)
+    assert state["conversations"] == []
+
+
+def test_failed_follow_up_keeps_the_earlier_answers_saved():
+    state = new_state(chat("one"))
+    save_current_chat(state)
+    state["messages"].append({"role": "user", "content": "two"})
+    save_current_chat(state)
+
+    assert discard_last_question(state) is True
+
+    assert state["messages"] == chat("one")
+    assert state["conversations"] == [chat("one")]
+    assert state["active_conversation"] == 0
+
+
+def test_a_finished_answer_is_never_removed():
+    state = new_state(chat("one"))
+    save_current_chat(state)
+    assert discard_last_question(state) is False
+    assert state["messages"] == chat("one")
+    assert discard_last_question(new_state()) is False
+
+
+def test_other_saved_chats_are_untouched_and_picture_is_shown_again():
+    state = new_state(chat("old"))
+    start_new_chat(state)
+    state["messages"] = [{"role": "user", "content": "what is this?",
+                          "image": b"png"}]
+    state["picture"] = {"name": "a.png", "shown": True}
+    save_current_chat(state)
+
+    discard_last_question(state)
+
+    assert state["conversations"] == [chat("old")]
+    assert state["picture"]["shown"] is False

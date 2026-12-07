@@ -21,6 +21,7 @@ from source_links import cited_sources, sources_markdown
 from chat_history import (
     clear_current_chat,
     conversation_title,
+    discard_last_question,
     open_conversation,
     save_current_chat,
     start_new_chat,
@@ -555,7 +556,7 @@ if prompt:
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
-                    st.session_state.messages.pop()
+                    discard_last_question(st.session_state)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -570,7 +571,7 @@ if prompt:
                 if not str(answer).strip():
                     st.warning("I couldn't put an answer together that time. "
                                "Please try asking again.")
-                    st.session_state.messages.pop()
+                    discard_last_question(st.session_state)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -638,7 +639,7 @@ if prompt:
                     "I couldn't put an answer together that time. "
                     "Please try asking again."
                 )
-                st.session_state.messages.pop()
+                discard_last_question(st.session_state)
             else:
                 reply = {"role": "assistant", "content": answer}
                 # The approved pages the answer cited, as clickable links
@@ -663,7 +664,7 @@ if prompt:
         except Exception as e:
             # Details go to the log; the student sees a simple message.
             st.error(report_error(e))
-            st.session_state.messages.pop()
+            discard_last_question(st.session_state)
 
 else:
     draw_chat_list()
