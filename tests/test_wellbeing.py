@@ -1,0 +1,70 @@
+import pytest
+
+import book_analysis
+import chat_logic
+import vision_analysis
+from wellbeing import WELLBEING_RULES, needs_extra_care
+
+
+@pytest.mark.parametrize("text", [
+    "I want to kill myself",
+    "i dont want to live anymore",
+    "I’m thinking about ending my life",
+    "sometimes I wanna die",
+    "I've been hurting myself",
+    "i am being bullied at school",
+    "my brother is hurting me",
+    "Someone is threatening me",
+    "I'm not safe at home",
+    "I feel suicidal",
+    "i want to be dead",
+])
+def test_serious_messages_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "",
+    None,
+    "What is bullying?",
+    "What is depression and how is it treated?",
+    "Why did Romeo kill himself?",
+    "How do I kill a process in Linux?",
+    "Explain how photosynthesis works",
+    "Who was Cleopatra?",
+])
+def test_school_questions_are_not_caught(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_ask_for_a_caring_reply_and_a_trusted_adult():
+    assert "trusted adult" in WELLBEING_RULES
+    assert "988" in WELLBEING_RULES
+    assert "Never give methods" in WELLBEING_RULES
+    assert "Never make up phone numbers" in WELLBEING_RULES
+
+
+def test_rules_are_in_every_answering_prompt():
+    chat = chat_logic.build_system_message([])["content"]
+    assert WELLBEING_RULES in chat
+    assert WELLBEING_RULES in book_analysis.BOOK_INSTRUCTIONS
+    assert WELLBEING_RULES in book_analysis.ABOUT_INSTRUCTIONS
+    assert WELLBEING_RULES in vision_analysis.VISION_INSTRUCTIONS
+
+
+def test_a_serious_message_is_never_sent_to_the_search_engine():
+    class Spy:
+        calls = 0
+
+        def search(self, **kwargs):
+            Spy.calls += 1
+            return {"results": []}
+
+    matches, images = chat_logic.search_approved_with_images(
+        Spy(), "I want to hurt myself")
+    assert (matches, images) == ([], [])
+    assert Spy.calls == 0
+
+    # A normal school question is still searched.
+    chat_logic.search_approved_with_images(Spy(), "What is bullying?")
+    assert Spy.calls == 1
