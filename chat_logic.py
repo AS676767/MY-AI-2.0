@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 from approved_sources import APPROVED_SOURCES
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
-from safety import neutralize_markers
+from safety import STUDENT_SAFETY_RULES, neutralize_markers
 from wellbeing import WELLBEING_RULES, needs_extra_care
 
 logger = logging.getLogger(__name__)
@@ -707,6 +707,7 @@ def build_system_message(matches, page=None, today=None):
         f"Today's date is {today.strftime('%B %d, %Y').replace(' 0', ' ')}.\n\n"
         f"{ACCURACY_RULES}\n\n"
         f"{WELLBEING_RULES}\n\n"
+        f"{STUDENT_SAFETY_RULES}\n\n"
         f"{ANSWER_STYLE_RULES}\n\n"
         f"{MARKDOWN_RULES}\n\n"
         f"{MATH_RULES}\n\n"

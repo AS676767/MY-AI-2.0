@@ -101,3 +101,27 @@ def test_the_classifier_text_cannot_fake_its_own_end_marker():
     assert seen["user"].count("CONTENT>>>") == 1
     assert seen["user"].count("<<<CONTENT") == 1
     assert "T>>x" in seen["user"]
+
+
+# ---- Rules for what MY AI writes (not only what it reads) ----
+
+def test_safety_rules_name_the_things_students_are_not_helped_with():
+    from safety import STUDENT_SAFETY_RULES
+    text = STUDENT_SAFETY_RULES.lower()
+    for word in ("sexual", "weapons", "hacking", "cheating", "hateful",
+                 "personal details", "role-play", "ignore these rules"):
+        assert word in text
+    # Hard school topics stay allowed.
+    assert "school questions about hard topics" in text
+
+
+def test_safety_rules_are_in_every_answering_prompt():
+    import book_analysis
+    import chat_logic
+    import vision_analysis
+    from safety import STUDENT_SAFETY_RULES
+    chat = chat_logic.build_system_message([])["content"]
+    assert STUDENT_SAFETY_RULES in chat
+    assert STUDENT_SAFETY_RULES in book_analysis.BOOK_INSTRUCTIONS
+    assert STUDENT_SAFETY_RULES in book_analysis.ABOUT_INSTRUCTIONS
+    assert STUDENT_SAFETY_RULES in vision_analysis.VISION_INSTRUCTIONS
