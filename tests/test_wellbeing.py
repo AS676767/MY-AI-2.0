@@ -68,3 +68,40 @@ def test_a_serious_message_is_never_sent_to_the_search_engine():
     # A normal school question is still searched.
     chat_logic.search_approved_with_images(Spy(), "What is bullying?")
     assert Spy.calls == 1
+
+
+def _spy():
+    class Spy:
+        queries = []
+
+        def search(self, **kwargs):
+            Spy.queries.append(kwargs["query"])
+            return {"results": []}
+
+    Spy.queries = []
+    return Spy
+
+
+def test_a_follow_up_never_carries_a_private_message_to_the_search_engine():
+    # "why do they do it?" is searched with the student's earlier message put
+    # in front of it, so the earlier private message must be checked too.
+    history = [
+        {"role": "user", "content": "I'm being bullied at school"},
+        {"role": "assistant", "content": "I'm sorry that's happening."},
+    ]
+    spy = _spy()
+    for search in (chat_logic.search_approved_websites,
+                   chat_logic.search_approved_with_images):
+        search(spy(), "why do they do it?", history=history)
+    assert spy.queries == []
+
+
+def test_a_follow_up_to_a_school_question_is_still_searched_in_context():
+    history = [
+        {"role": "user", "content": "What is bullying?"},
+        {"role": "assistant", "content": "Bullying is..."},
+    ]
+    spy = _spy()
+    chat_logic.search_approved_websites(spy(), "why do they do it?",
+                                        history=history)
+    assert spy.queries == ["What is bullying? why do they do it?"]

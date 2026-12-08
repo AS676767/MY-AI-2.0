@@ -434,9 +434,16 @@ def _search(tavily_client, question, max_results, with_images, history=None):
         # search (saves the free Tavily allowance and makes the reply faster).
         return [], []
 
+    # A short follow-up ("why do they do it?") gets the student's previous
+    # message put in front of it, so check the finished search text too:
+    # a private message must not reach the search engine that way either.
+    query = build_search_query(question, history)
+    if needs_extra_care(query):
+        return [], []
+
     approved_domains = get_approved_domains()
     options = dict(
-        query=build_search_query(question, history),
+        query=query,
         search_depth="advanced",
         max_results=max_results,
         chunks_per_source=SEARCH_CHUNKS_PER_SOURCE,
