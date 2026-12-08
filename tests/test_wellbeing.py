@@ -33,6 +33,33 @@ def test_serious_messages_are_noticed(text):
 
 
 @pytest.mark.parametrize("text", [
+    # Harm in the past or present tense
+    "my stepdad touches me",
+    "he touched me in a way i didn't like",
+    "my brother hurts me",
+    "my teacher hit me",
+    "he pushes me around every day",
+    "kids bullied me today",
+    "someone at school hit me",
+    "they said they will hurt me",
+    # Not feeling safe
+    "i don't feel safe at home",
+    "I don't feel safe.",
+    # Thoughts of ending one's life in other words
+    "i feel like ending it all",
+    "I think I should just end it",
+    "i want to unalive myself",
+    "i wish i wasn't alive",
+    "I don't want to wake up tomorrow",
+    "nobody would miss me if i was gone",
+    "everyone would be better off without me",
+    "i hate my life and want to disappear forever",
+])
+def test_more_ways_of_asking_for_help_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
     "",
     None,
     "What is bullying?",
@@ -45,6 +72,16 @@ def test_serious_messages_are_noticed(text):
     "How does a bully pick on someone, in the book Wonder?",
     "What is abuse of power?",
     "Why is it scary to go to a new school?",
+    # Ordinary sentences that share a word with the phrases above
+    "The ball hit me on the arm in gym class",
+    "It suddenly hit me that I forgot my homework",
+    "Why do spiders scare me?",
+    "Who hurt Romeo in the play?",
+    "How do I end it all with a strong conclusion in my essay?",
+    "What would happen if the sun disappeared forever?",
+    "How do I make a character disappear in Scratch?",
+    "My teacher said she will hit the deadline for grades",
+    "I don't feel safe walking by the ocean, any tips?",
 ])
 def test_school_questions_are_not_caught(text):
     assert not needs_extra_care(text)
