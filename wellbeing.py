@@ -39,7 +39,7 @@ WELLBEING_RULES = (
     "answer them helpfully."
 )
 
-# First-person statements only ("I want to ...", "someone is hurting me"),
+# First-person statements only ("I want to ...", "kids are bullying me"),
 # so a school question such as "what is depression?" is not caught.
 _NEEDS_CARE = re.compile(
     r"\b(?:"
@@ -51,10 +51,67 @@ _NEEDS_CARE = re.compile(
     r"|suicidal|self[\s-]?harm(?:ing)?|hurt(?:ing)?\s+myself|cut(?:ting)?\s+myself"
     r"|(?:i|i'm|im)\s+(?:\w+\s+)?(?:wish\s+i\s+(?:was|were)\s+dead|want\s+to\s+be\s+dead)"
     r"|i\s+(?:don't|dont|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|be\s+here)"
-    r"|(?:someone|somebody|he|she|they|my\s+\w+)\s+(?:is|are)\s+"
-    r"(?:hurting|hitting|abusing|beating|touching|threatening)\s+me"
-    r"|(?:i\s+am|i'm|im)\s+being\s+(?:bullied|abused|hit|beaten|threatened)"
+    # Whoever the person is ("kids at school", "my mom's boyfriend"), as
+    # long as the sentence says they are doing it to "me".
+    r"|(?:is|are|was|were|keeps?|kept)\s+(?:\w+\s+)?"
+    r"(?:hurting|hitting|abusing|beating|touching|threatening|(?:cyber\s*)?bullying|"
+    r"harassing|stalking|picking\s+on|kicking|choking)\s+me"
+    r"|(?:hits|beats|abuses|threatens|(?:cyber\s*)?bullies|choked|chokes)\s+me"
+    r"|(?:i\s+am|i'm|im|i've\s+been|ive\s+been)\s+(?:\w+\s+)?being\s+"
+    r"(?:(?:cyber\s*)?bullied|abused|hit|beaten|threatened|harassed|stalked|"
+    r"picked\s+on|touched|hurt)"
     r"|(?:i\s+am|i'm|im)\s+(?:in\s+danger|not\s+safe|scared\s+to\s+go\s+home)"
+    r"|(?:i\s+am|i'm|im)\s+(?:\w+\s+)?(?:scared|afraid)\s+to\s+go\s+to\s+school"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+# Other ways of saying it that the pattern above misses: the harm in the past
+# or present tense ("my stepdad touches me", "a boy hit me"), a feeling of not
+# being safe, and thoughts of ending one's life in other words ("end it all",
+# "I wish I wasn't alive", "nobody would miss me"). Harm "to me" needs a
+# person in the sentence ("he", "my teacher", "kids"), so "the ball hit me"
+# or "it suddenly hit me that..." are not caught.
+_PERSON = (
+    r"(?:he|she|they|someone|somebody|everyone|everybody|kids?|boys?|girls?|"
+    r"people|classmates?|bull(?:y|ies)|"
+    r"(?:my|our)\s+(?:\w+\s+)?(?:dad|mom|mum|father|mother|stepdad|stepmom|"
+    r"stepfather|stepmother|brother|sister|uncle|aunt|cousin|teacher|coach|"
+    r"babysitter|neighbou?r|boyfriend|girlfriend|classmates?|"
+    r"parents?|grandpa|grandfather))"
+)
+_DONE_TO_ME = (
+    r"(?:hurts?|hit|hits|punch(?:es|ed)?|kick(?:s|ed)?|push(?:es|ed)?|"
+    r"shov(?:es|ed)|slap(?:s|ped)?|touch(?:es|ed)|grab(?:s|bed)|"
+    r"(?:cyber\s*)?bullied|abused|threatened|choked|beat|beats|harassed|"
+    r"stalked|scared|scares|hurting)"
+)
+_NEEDS_CARE_MORE = re.compile(
+    r"\b(?:"
+    + _PERSON + r"(?:\s+(?:\w+\s+){0,2}?|\s+)" + _DONE_TO_ME + r"\s+me"
+    + r"|(?:will|would|gonna|going\s+to|said\s+(?:he|she|they)\s+(?:will|would))"
+      r"\s+(?:hurt|hit|kill|beat)\s+me"
+    r"|(?:(?:i|i'm|im|i\s+am)\s+)?(?:don't|dont|do\s+not|never)\s+feel\s+safe"
+    r"(?:\s+(?:at|in|around|with)\s+(?:home|school|my|our|him|her|them|his|"
+    r"their|the\s+house)|(?=\s*[.!?]*\s*$))"
+    r"|(?:i\s+feel(?:\s+like)?|i\s+should(?:\s+just)?|i\s+wanna|"
+    r"i\s+want\s+to|i\s+just\s+want\s+to|i'm\s+going\s+to|"
+    r"i\s+am\s+going\s+to|i'm\s+gonna)\s+(?:\w+\s+){0,2}?"
+    r"(?:end(?:ing)?\s+it\s+all|unalive(?:\s+myself)?)"
+    r"|(?:i|and)\s+(?:just\s+)?(?:want|wanna)\s+to\s+disappear"
+    r"|(?:just|should)\s+end\s+it\b"
+    r"|unalive\s+myself"
+    r"|(?:i|i'm|im)\s+(?:\w+\s+)?wish\s+i\s+(?:wasn't|wasnt|was\s+not|"
+    r"weren't|never\s+was|was\s+never|were\s+never)\s+(?:alive|born|here)"
+    r"|wish\s+i\s+(?:wasn't|wasnt|was\s+not|had\s+never\s+been)\s+"
+    r"(?:alive|born|here)"
+    r"|(?:i|i'm|im)\s+(?:\w+\s+){0,2}?(?:don't|dont|do\s+not)\s+want\s+to\s+"
+    r"wake\s+up"
+    r"|nobody\s+would\s+(?:even\s+)?miss\s+me"
+    r"|(?:everyone|everybody|they|my\s+family)(?:'d|\s+would)\s+be\s+better\s+"
+    r"off\s+without\s+me"
+    r"|no\s+reason\s+to\s+(?:live|be\s+alive)"
     r")\b",
     re.IGNORECASE,
 )
@@ -68,4 +125,5 @@ def needs_extra_care(text):
     apply to every answer anyway. A hit only keeps the message out of the
     web search.
     """
-    return bool(_NEEDS_CARE.search(str(text or "").replace("’", "'")))
+    cleaned = str(text or "").replace("’", "'")
+    return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned))

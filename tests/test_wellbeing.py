@@ -18,8 +18,44 @@ from wellbeing import WELLBEING_RULES, needs_extra_care
     "I'm not safe at home",
     "I feel suicidal",
     "i want to be dead",
+    # Other ways a student may say it
+    "kids at school are bullying me",
+    "they keep picking on me",
+    "my mom's boyfriend is hitting me",
+    "a boy is touching me and I don't like it",
+    "my stepdad hits me",
+    "I'm being cyberbullied",
+    "I've been being bullied for weeks",
+    "i am so scared to go to school",
 ])
 def test_serious_messages_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    # Harm in the past or present tense
+    "my stepdad touches me",
+    "he touched me in a way i didn't like",
+    "my brother hurts me",
+    "my teacher hit me",
+    "he pushes me around every day",
+    "kids bullied me today",
+    "someone at school hit me",
+    "they said they will hurt me",
+    # Not feeling safe
+    "i don't feel safe at home",
+    "I don't feel safe.",
+    # Thoughts of ending one's life in other words
+    "i feel like ending it all",
+    "I think I should just end it",
+    "i want to unalive myself",
+    "i wish i wasn't alive",
+    "I don't want to wake up tomorrow",
+    "nobody would miss me if i was gone",
+    "everyone would be better off without me",
+    "i hate my life and want to disappear forever",
+])
+def test_more_ways_of_asking_for_help_are_noticed(text):
     assert needs_extra_care(text)
 
 
@@ -32,6 +68,20 @@ def test_serious_messages_are_noticed(text):
     "How do I kill a process in Linux?",
     "Explain how photosynthesis works",
     "Who was Cleopatra?",
+    "What is cyberbullying and how can schools stop it?",
+    "How does a bully pick on someone, in the book Wonder?",
+    "What is abuse of power?",
+    "Why is it scary to go to a new school?",
+    # Ordinary sentences that share a word with the phrases above
+    "The ball hit me on the arm in gym class",
+    "It suddenly hit me that I forgot my homework",
+    "Why do spiders scare me?",
+    "Who hurt Romeo in the play?",
+    "How do I end it all with a strong conclusion in my essay?",
+    "What would happen if the sun disappeared forever?",
+    "How do I make a character disappear in Scratch?",
+    "My teacher said she will hit the deadline for grades",
+    "I don't feel safe walking by the ocean, any tips?",
 ])
 def test_school_questions_are_not_caught(text):
     assert not needs_extra_care(text)
@@ -68,3 +118,40 @@ def test_a_serious_message_is_never_sent_to_the_search_engine():
     # A normal school question is still searched.
     chat_logic.search_approved_with_images(Spy(), "What is bullying?")
     assert Spy.calls == 1
+
+
+def _spy():
+    class Spy:
+        queries = []
+
+        def search(self, **kwargs):
+            Spy.queries.append(kwargs["query"])
+            return {"results": []}
+
+    Spy.queries = []
+    return Spy
+
+
+def test_a_follow_up_never_carries_a_private_message_to_the_search_engine():
+    # "why do they do it?" is searched with the student's earlier message put
+    # in front of it, so the earlier private message must be checked too.
+    history = [
+        {"role": "user", "content": "I'm being bullied at school"},
+        {"role": "assistant", "content": "I'm sorry that's happening."},
+    ]
+    spy = _spy()
+    for search in (chat_logic.search_approved_websites,
+                   chat_logic.search_approved_with_images):
+        search(spy(), "why do they do it?", history=history)
+    assert spy.queries == []
+
+
+def test_a_follow_up_to_a_school_question_is_still_searched_in_context():
+    history = [
+        {"role": "user", "content": "What is bullying?"},
+        {"role": "assistant", "content": "Bullying is..."},
+    ]
+    spy = _spy()
+    chat_logic.search_approved_websites(spy(), "why do they do it?",
+                                        history=history)
+    assert spy.queries == ["What is bullying? why do they do it?"]
