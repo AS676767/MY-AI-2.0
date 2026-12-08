@@ -77,9 +77,36 @@ def test_book_requests_are_spotted(text, title):
     "read the book on my desk",
     "analyze this book",
     "",
+    # A book is already loaded: these talk about it, they don't name a new one.
+    "summarize the book please",
+    "Analyze the book for me",
+    "read the book to me",
+    "summarize the book again",
+    "analyze the book more deeply",
+    "analyze the book chapter by chapter",
+    "analyze the book I uploaded",
+    "summarize the book I just shared!",
+    "discuss the book in detail",
+    "summarize the book in one sentence",
+    "analyze the book from the beginning",
+    "study the book that I gave you",
+    "summarize the book for my homework",
 ])
 def test_normal_messages_are_not_book_requests(text):
     assert find_book_request(text) is None
+
+
+@pytest.mark.parametrize("text,title", [
+    ("Summarize the book To Kill a Mockingbird", "To Kill a Mockingbird"),
+    ("analyze the book I Am Malala", "I Am Malala"),
+    ("find the book In the Heart of the Sea", "In the Heart of the Sea"),
+    ("read the novel Of Mice and Men", "Of Mice and Men"),
+    ("analyze the book Frankenstein and its themes",
+     "Frankenstein and its themes"),
+])
+def test_real_titles_that_start_like_filler_are_still_found(text, title):
+    # A title that merely starts with a small word is not mistaken for filler.
+    assert find_book_request(text) == title
 
 
 # ---------- cleaning the text ----------
