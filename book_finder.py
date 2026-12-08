@@ -608,6 +608,25 @@ _REQUEST = re.compile(
     re.IGNORECASE)
 _NOT_A_TITLE_START = {"about", "on", "that", "which", "this", "these", "my",
                       "your", "you", "where", "when", "what", "how", "why"}
+# Words after "the book" that are not a title but a way of asking: "summarize
+# the book please", "analyze the book I uploaded", "...chapter by chapter".
+# Real titles such as "To Kill a Mockingbird" or "I Am Malala" do not match.
+_NOT_A_TITLE = re.compile(
+    r"^(?:please|again|now|today|me|us|it|them|here|there|too|also|once more"
+    r"|(?:for|to|with)\s+(?:me|us|my\b.*|our\b.*|the (?:class|test|exam)|"
+    r"school|homework|class)"
+    r"|(?:more\s+)?(?:deeply|simply|carefully|closely|briefly|quickly|"
+    r"thoroughly|further|slowly)"
+    r"|(?:chapter|chapters|page|pages|section)\b.*"
+    r"|(?:chapter|page|step|line|paragraph)\s+by\s+(?:chapter|page|step|line|"
+    r"paragraph)"
+    r"|in\s+(?:more\s+)?(?:detail|depth|short|brief|simple|plain|one|two|three"
+    r"|a\s+(?:few|simple|short|nutshell)|\d+)\b.*"
+    r"|from\s+(?:the\s+)?(?:start|beginning|top|end)\b.*"
+    r"|i\s+(?:uploaded|shared|gave|attached|loaded|sent|pasted|just|have|"
+    r"am\s+reading|'m\s+reading|'ve|already)\b.*"
+    r"|(?:that|which)\s+i\b.*|you\s+(?:have|just|already)\b.*)$",
+    re.IGNORECASE)
 
 
 def find_book_request(text):
@@ -622,5 +641,7 @@ def find_book_request(text):
     if not title or len(words) > 12:
         return None
     if re.sub(r"[^a-z]", "", words[0].lower()) in _NOT_A_TITLE_START:
+        return None
+    if _NOT_A_TITLE.match(" ".join(title.split()).rstrip(".!?,")):
         return None
     return title
