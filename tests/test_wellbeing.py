@@ -18,6 +18,15 @@ from wellbeing import WELLBEING_RULES, needs_extra_care
     "I'm not safe at home",
     "I feel suicidal",
     "i want to be dead",
+    # Other ways a student may say it
+    "kids at school are bullying me",
+    "they keep picking on me",
+    "my mom's boyfriend is hitting me",
+    "a boy is touching me and I don't like it",
+    "my stepdad hits me",
+    "I'm being cyberbullied",
+    "I've been being bullied for weeks",
+    "i am so scared to go to school",
 ])
 def test_serious_messages_are_noticed(text):
     assert needs_extra_care(text)
@@ -32,6 +41,10 @@ def test_serious_messages_are_noticed(text):
     "How do I kill a process in Linux?",
     "Explain how photosynthesis works",
     "Who was Cleopatra?",
+    "What is cyberbullying and how can schools stop it?",
+    "How does a bully pick on someone, in the book Wonder?",
+    "What is abuse of power?",
+    "Why is it scary to go to a new school?",
 ])
 def test_school_questions_are_not_caught(text):
     assert not needs_extra_care(text)

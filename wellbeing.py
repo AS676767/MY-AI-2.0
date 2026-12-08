@@ -39,7 +39,7 @@ WELLBEING_RULES = (
     "answer them helpfully."
 )
 
-# First-person statements only ("I want to ...", "someone is hurting me"),
+# First-person statements only ("I want to ...", "kids are bullying me"),
 # so a school question such as "what is depression?" is not caught.
 _NEEDS_CARE = re.compile(
     r"\b(?:"
@@ -51,10 +51,17 @@ _NEEDS_CARE = re.compile(
     r"|suicidal|self[\s-]?harm(?:ing)?|hurt(?:ing)?\s+myself|cut(?:ting)?\s+myself"
     r"|(?:i|i'm|im)\s+(?:\w+\s+)?(?:wish\s+i\s+(?:was|were)\s+dead|want\s+to\s+be\s+dead)"
     r"|i\s+(?:don't|dont|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|be\s+here)"
-    r"|(?:someone|somebody|he|she|they|my\s+\w+)\s+(?:is|are)\s+"
-    r"(?:hurting|hitting|abusing|beating|touching|threatening)\s+me"
-    r"|(?:i\s+am|i'm|im)\s+being\s+(?:bullied|abused|hit|beaten|threatened)"
+    # Whoever the person is ("kids at school", "my mom's boyfriend"), as
+    # long as the sentence says they are doing it to "me".
+    r"|(?:is|are|was|were|keeps?|kept)\s+(?:\w+\s+)?"
+    r"(?:hurting|hitting|abusing|beating|touching|threatening|(?:cyber\s*)?bullying|"
+    r"harassing|stalking|picking\s+on|kicking|choking)\s+me"
+    r"|(?:hits|beats|abuses|threatens|(?:cyber\s*)?bullies|choked|chokes)\s+me"
+    r"|(?:i\s+am|i'm|im|i've\s+been|ive\s+been)\s+(?:\w+\s+)?being\s+"
+    r"(?:(?:cyber\s*)?bullied|abused|hit|beaten|threatened|harassed|stalked|"
+    r"picked\s+on|touched|hurt)"
     r"|(?:i\s+am|i'm|im)\s+(?:in\s+danger|not\s+safe|scared\s+to\s+go\s+home)"
+    r"|(?:i\s+am|i'm|im)\s+(?:\w+\s+)?(?:scared|afraid)\s+to\s+go\s+to\s+school"
     r")\b",
     re.IGNORECASE,
 )
