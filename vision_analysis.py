@@ -179,9 +179,12 @@ def _gemini_image_part(data, mime):
 
 
 def gemini_contents(data, mime, history, question):
-    """The Gemini request: recent chat, then the picture with the question."""
+    """The Gemini request: recent chat, then the picture with the question.
+
+    A message in which a student said something serious (and MY AI's reply to
+    it) is left out: that stays between the student and the normal chat."""
     contents = []
-    for message in history[-HISTORY_TURNS:]:
+    for message in chat_logic.without_private_messages(history)[-HISTORY_TURNS:]:
         role = "model" if message["role"] == "assistant" else "user"
         contents.append({"role": role, "parts": [{"text": message["content"]}]})
     contents.append({"role": "user", "parts": [

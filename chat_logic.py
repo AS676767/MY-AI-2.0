@@ -349,6 +349,45 @@ def is_small_talk(question):
     return not kept or " ".join(kept) in _SMALL_TALK
 
 
+def stays_in_plain_chat(question, small_talk_too=True):
+    """True when a message should be answered by the ordinary chat (Groq),
+    even though a book or a picture is loaded.
+
+    A book or picture is sent to Gemini in full with every question (a book can
+    be about 200,000 tokens, which is most of the free per-minute allowance), so
+    "thanks!" or "ok" must not use that up. And a student who tells MY AI that
+    someone is hurting them is saying something private: it is answered kindly
+    by Groq and never goes to the free version of Gemini, where Google may use
+    what is sent to improve its products. `small_talk_too=False` is for a
+    picture that has not been looked at yet (a first question such as "hi"
+    still has to see the picture).
+    """
+    if needs_extra_care(question):
+        return True
+    return bool(small_talk_too and is_small_talk(question))
+
+
+def without_private_messages(messages):
+    """The chat without any message in which a student said something serious,
+    and without MY AI's reply to it, for services that must not receive it
+    (see `stays_in_plain_chat`). Everything else is kept in order."""
+    kept = []
+    skip_reply = False
+    for message in messages or []:
+        if not isinstance(message, dict):
+            continue
+        role = message.get("role")
+        if role == "user" and needs_extra_care(str(message.get("content", ""))):
+            skip_reply = True
+            continue
+        if role == "assistant" and skip_reply:
+            skip_reply = False
+            continue
+        skip_reply = False
+        kept.append(message)
+    return kept
+
+
 _search_cache = OrderedDict()   # key -> (time saved, Tavily result)
 _search_cache_lock = threading.Lock()
 

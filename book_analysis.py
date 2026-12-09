@@ -145,7 +145,10 @@ def stream_about_answer(book, question, history, groq_client):
 # ---------- Gemini ----------
 
 def book_contents(book_text, title, history, question):
-    """The Gemini request: book first (so repeats can be cached), then chat."""
+    """The Gemini request: book first (so repeats can be cached), then chat.
+
+    A message in which a student said something serious (and MY AI's reply to
+    it) is left out: that stays between the student and the normal chat."""
     contents = [{
         "role": "user",
         "parts": [{"text": (f"Book title: {title}\n\n<<<BOOK TEXT\n"
@@ -154,7 +157,7 @@ def book_contents(book_text, title, history, question):
         "role": "model",
         "parts": [{"text": "I have read the book. What would you like to know?"}],
     }]
-    for message in history[-HISTORY_TURNS:]:
+    for message in chat_logic.without_private_messages(history)[-HISTORY_TURNS:]:
         role = "model" if message["role"] == "assistant" else "user"
         contents.append({"role": role, "parts": [{"text": message["content"]}]})
     contents.append({"role": "user", "parts": [{"text": question}]})
