@@ -100,6 +100,21 @@ def test_extract_urls_finds_links_and_trims_punctuation():
                                   "http://foo.org/page"]
 
 
+def test_extract_urls_keeps_a_closing_bracket_that_belongs_to_the_address():
+    wiki = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    assert extract_urls(f"see {wiki}") == [wiki]
+    assert extract_urls(f"read {wiki}, please") == [wiki]
+    assert extract_urls(f"Is this right? {wiki}.") == [wiki]
+    assert extract_urls(f"({wiki})") == [wiki]
+    assert extract_urls(f"[Mercury]({wiki})") == [wiki]
+
+
+def test_extract_urls_still_cuts_an_extra_closing_bracket():
+    assert extract_urls("(see https://example.com/a)") == ["https://example.com/a"]
+    assert extract_urls("(https://example.com/a).") == ["https://example.com/a"]
+    assert extract_urls("[https://example.com/a]") == ["https://example.com/a"]
+
+
 def test_extract_urls_none_and_duplicates():
     assert extract_urls("no links here") == []
     assert extract_urls("") == []

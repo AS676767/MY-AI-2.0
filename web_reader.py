@@ -87,11 +87,30 @@ class WebOutcome:
 
 # ---------- finding links in a message ----------
 
+_CLOSERS = {")": "(", "]": "[", "}": "{"}
+
+
+def _trim_trailing_punctuation(url):
+    """Cut sentence punctuation off the end of a pasted address.
+
+    A closing bracket is part of the address when it matches an opening one
+    inside it (Wikipedia's .../Mercury_(planet)); it is cut only when it is
+    extra, as in "(see https://example.com/a)".
+    """
+    while url and url[-1] in _TRAILING_PUNCTUATION:
+        last = url[-1]
+        opener = _CLOSERS.get(last)
+        if opener and url.count(opener) >= url.count(last):
+            break
+        url = url[:-1]
+    return url
+
+
 def extract_urls(text):
     """All web addresses in `text`, in order, without trailing punctuation."""
     urls = []
     for match in URL_PATTERN.findall(text or ""):
-        url = match.rstrip(_TRAILING_PUNCTUATION)
+        url = _trim_trailing_punctuation(match)
         if url and url not in urls:
             urls.append(url)
     return urls
