@@ -190,6 +190,26 @@ def plain_label(text, limit=150):
     return text
 
 
+def markdown_link(label, url, limit=120):
+    """A clickable Markdown link whose words and address are both safe.
+
+    The words (a web page's title, a review's headline) come from the internet,
+    so they go through `plain_label`: a title such as "Save $5 and $10" can no
+    longer turn into maths, and nothing in it can add emphasis, pictures or a
+    second link. If nothing is left, the site's name is shown instead. The
+    address has spaces, quotes, brackets, backslashes and line breaks
+    percent-encoded, so it cannot end the link early or add a hover text.
+    """
+    url = str(url or "").strip()
+    target = re.sub(r"[\x00-\x20()<>\"\\\x7f]",
+                    lambda match: "%%%02X" % ord(match.group()), url)
+    words = plain_label(label, limit)
+    if not words:
+        match = re.match(r"(?i)[a-z][a-z0-9+.-]*://([^/?#:@\s]+)", url)
+        words = plain_label(match.group(1) if match else "", limit) or "link"
+    return f"[{words}]({target})"
+
+
 def check_text_age_appropriate(client, text, what="web page", title="", url="",
                                system_prompt=CLASSIFIER_SYSTEM_PROMPT):
     """Ask the model whether `text` is suitable for students.

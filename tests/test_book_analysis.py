@@ -205,3 +205,17 @@ def test_book_text_cannot_fake_the_end_of_its_fence():
     system = book_analysis.about_messages(book, [], "Q")[0]["content"]
     assert system.count("MATERIAL>>>") == 1
     assert system.count("<<<MATERIAL") == 1
+
+
+def test_about_footer_lists_review_pages_with_plain_titles_and_safe_links():
+    book = {"links": [
+        {"title": "Review: $5 book *wow* [click](https://evil.example)",
+         "url": "https://reviews.example.com/a b(1)"},
+        {"title": "", "url": "https://www.example.org/summary"},
+        {"title": "not a web link", "url": "javascript:alert(1)"},
+    ]}
+    footer = book_analysis.about_footer(book)
+    assert "**Sources:**" in footer
+    assert "- [Review: 5 book wow click (evil.example)](https://reviews.example.com/a%20b%281%29)" in footer
+    assert "- [example.org](https://www.example.org/summary)" in footer
+    assert "javascript" not in footer

@@ -34,6 +34,7 @@ from safety import (
     REFUSAL_UNSUITABLE_WEBSITE,
     UNSUITABLE,
     check_text_age_appropriate,
+    markdown_link,
     plain_label,
 )
 
@@ -386,15 +387,9 @@ def page_label(page_context):
     return "a web page"
 
 
-def _link_title(page):
-    title = re.sub(r"[\[\]\n\r]", " ", page.title or "").strip()
-    return title or page.url
-
-
 def page_header(page):
-    """A link to the page, shown above the answer."""
-    link = page.url.replace("(", "%28").replace(")", "%29")
-    return f"🔗 **Page:** [{_link_title(page)}]({link})\n\n"
+    """A link to the page, shown above the answer (plain title, safe address)."""
+    return f"🔗 **Page:** {markdown_link(page.title, page.url)}\n\n"
 
 
 def page_footer(page):

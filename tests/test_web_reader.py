@@ -411,7 +411,7 @@ def test_surprise_exception_is_handled():
 def test_header_links_the_page():
     page = Page("https://example.com/v", "Volcanoes [intro]", "text" * 20, False)
     assert page_header(page) == (
-        "🔗 **Page:** [Volcanoes  intro](https://example.com/v)\n\n")
+        "🔗 **Page:** [Volcanoes intro](https://example.com/v)\n\n")
 
 
 def test_header_link_survives_brackets_in_the_address():
@@ -419,9 +419,24 @@ def test_header_link_survives_brackets_in_the_address():
     assert "(https://en.wikipedia.org/wiki/Etna_%28volcano%29)" in page_header(page)
 
 
-def test_header_uses_address_when_there_is_no_title():
+def test_header_uses_site_name_when_there_is_no_title():
     page = Page("https://example.com/v", "", "text" * 20, False)
-    assert "[https://example.com/v](https://example.com/v)" in page_header(page)
+    assert "[example.com](https://example.com/v)" in page_header(page)
+
+
+def test_header_title_is_plain_text():
+    page = Page("https://example.com/v",
+                "Save $5 and $10 *today* [free](https://evil.example)", "x" * 60, False)
+    header = page_header(page)
+    assert "$" not in header and "*today*" not in header
+    assert "[free]" not in header
+    assert header.count("](") == 1 and header.count("https://") == 1
+
+
+def test_header_address_cannot_end_the_link_early():
+    page = Page("https://example.com/a b\"hover\"\n(x)", "T", "x" * 60, False)
+    header = page_header(page)
+    assert "(https://example.com/a%20b%22hover%22%0A%28x%29)" in header
 
 
 def test_unapproved_site_gets_note_and_approved_site_does_not():

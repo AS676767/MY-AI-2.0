@@ -114,3 +114,30 @@ def test_page_label_also_drops_web_addresses():
     label = page_label({"title": "Win now at www.evil.example or https://evil.example/x"})
     assert "evil.example" in label            # words stay,
     assert "www." not in label and "://" not in label   # but nothing clickable
+
+
+# ---------- markdown_link: web titles and addresses in links ----------
+
+def test_markdown_link_keeps_a_normal_title():
+    from safety import markdown_link
+    assert markdown_link("Photosynthesis - Wikipedia", "https://en.wikipedia.org/wiki/P") == (
+        "[Photosynthesis - Wikipedia](https://en.wikipedia.org/wiki/P)")
+
+
+def test_markdown_link_makes_title_plain():
+    from safety import markdown_link
+    out = markdown_link("Cost: $5 and $10 ![x](http://a.example)", "https://example.com/")
+    assert out.startswith("[Cost: 5 and 10 ! x (a.example)](")
+    assert out.count("](") == 1
+
+
+def test_markdown_link_escapes_address():
+    from safety import markdown_link
+    out = markdown_link("T", 'https://e.com/a b"c"(d)<e>\\f\n')
+    assert out == "[T](https://e.com/a%20b%22c%22%28d%29%3Ce%3E%5Cf)"
+
+
+def test_markdown_link_falls_back_to_site_name():
+    from safety import markdown_link
+    assert markdown_link("", "https://www.example.com/x") == "[example.com](https://www.example.com/x)"
+    assert markdown_link(None, "") == "[link]()"
