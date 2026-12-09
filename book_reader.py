@@ -226,8 +226,28 @@ def extract_docx(data):
     return title, "\n\n".join(parts)
 
 
+def decode_text(data):
+    """Plain-text bytes as a string, whatever the file was saved as.
+
+    Notepad and Word save text files as UTF-16 or Windows-1252 ("ANSI") as
+    often as UTF-8. Reading those as UTF-8 gave garbled letters (or a NUL
+    after every character), which then went to the safety check and the model.
+    """
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        # A download cut off in the middle of a letter is still UTF-8.
+        if error.start >= len(data) - 3 and error.reason == "unexpected end of data":
+            return data.decode("utf-8", errors="replace")
+        return data.decode("cp1252", errors="replace")
+
+
 def extract_txt(data):
-    return "", data.decode("utf-8", errors="replace")
+    return "", decode_text(data)
 
 
 EXTRACTORS = {"pdf": extract_pdf, "epub": extract_epub,

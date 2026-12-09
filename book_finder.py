@@ -433,7 +433,7 @@ def download_book(lookup):
                     continue
                 book = book_reader.load_book("book.epub", data)
             else:
-                text = data.decode("utf-8", errors="replace")
+                text = book_reader.decode_text(data)
                 text = mark_chapters(strip_gutenberg_boilerplate(text))
                 book = book_reader.book_from_text(text, lookup.title)
                 if hit_limit:
