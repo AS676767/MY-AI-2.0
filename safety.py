@@ -171,6 +171,25 @@ def neutralize_markers(text):
     return re.sub(r"<{3,}|>{3,}", lambda m: m.group(0)[0] * 2, str(text or ""))
 
 
+def plain_label(text, limit=150):
+    """A name that is safe to show in Markdown: plain words only.
+
+    Book titles and authors come from files and catalogues (a PDF's hidden
+    "title" field, an EPUB, Open Library) and picture names from the student's
+    file name. Streamlit draws Markdown, so a title such as
+    "[Free prizes](https://example.com)" would show up as a clickable link in
+    the banner or the sidebar. The characters Markdown uses for links,
+    pictures, emphasis, code and maths become spaces, web and e-mail addresses
+    lose the part that makes them clickable, and the length is limited.
+    """
+    text = re.sub(r"(?i)\b(?:https?|ftp)://|\bwww\.", "", str(text or ""))
+    text = re.sub(r"[\[\]<>*_`~$\\@\x00-\x1f\x7f]", " ", text)
+    text = " ".join(text.split())
+    if len(text) > limit:
+        text = text[:limit].rstrip()
+    return text
+
+
 def check_text_age_appropriate(client, text, what="web page", title="", url="",
                                system_prompt=CLASSIFIER_SYSTEM_PROMPT):
     """Ask the model whether `text` is suitable for students.

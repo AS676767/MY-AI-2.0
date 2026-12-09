@@ -16,7 +16,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 
-from safety import check_text_age_appropriate
+from safety import check_text_age_appropriate, plain_label
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,12 @@ class Book:
     source_url: str = ""   # where the text (or description) came from
     basis: str = "full"    # "full" = the whole text; "about" = description and reviews only
     links: list = field(default_factory=list)   # [{"title": ..., "url": ...}] used for "about"
+
+    def __post_init__(self):
+        # The title and author come from a file's hidden fields or from a
+        # catalogue: keep them plain text so they can't draw links.
+        self.title = plain_label(self.title, 150) or "Untitled book"
+        self.author = plain_label(self.author, 100)
 
     @property
     def book_id(self):

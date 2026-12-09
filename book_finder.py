@@ -34,6 +34,7 @@ from safety import (
     REFUSAL_UNSUITABLE_BOOK,
     UNSUITABLE,
     check_text_age_appropriate,
+    plain_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -443,8 +444,8 @@ def download_book(lookup):
         except Exception as error:
             logger.warning("Unexpected problem reading %s: %s", url, error)
             continue
-        book.title = lookup.title[:150] or book.title
-        book.author = lookup.author
+        book.title = plain_label(lookup.title, 150) or book.title
+        book.author = plain_label(lookup.author, 100)
         book.source_name = lookup.source_name
         book.source_url = lookup.source_url
         return book

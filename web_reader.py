@@ -34,6 +34,7 @@ from safety import (
     REFUSAL_UNSUITABLE_WEBSITE,
     UNSUITABLE,
     check_text_age_appropriate,
+    plain_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -378,7 +379,7 @@ def page_label(page_context):
     The title comes from a web page, so anything that Markdown would turn into
     a link, picture, emphasis or math is turned into a plain space first."""
     title = re.sub(r"[\[\]()<>*_`~$\\|#!\n\r\t]", " ",
-                   str((page_context or {}).get("title") or ""))
+                   plain_label((page_context or {}).get("title"), 400))
     title = " ".join(title.split())[:80].strip()
     if title:
         return title
