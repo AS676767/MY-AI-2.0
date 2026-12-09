@@ -35,6 +35,7 @@ from safety import (
     PICTURE_CLASSIFIER_PROMPT,
     UNCHECKED,
     parse_verdict,
+    plain_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -165,7 +166,9 @@ def prepare_picture(name, data, max_side=MAX_SIDE):
             "I couldn't open that picture. Please try another file.") from error
     if jpeg is None:
         raise PictureError("That picture is too big to use. Please try a smaller one.")
-    return Picture(name=name, data=jpeg, width=size[0], height=size[1])
+    # The file name is shown in the chat: keep it plain text.
+    label = plain_label(name, 80) or "picture"
+    return Picture(name=label, data=jpeg, width=size[0], height=size[1])
 
 
 # ---------- how a picture is sent to each model ----------

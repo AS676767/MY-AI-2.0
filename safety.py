@@ -171,6 +171,45 @@ def neutralize_markers(text):
     return re.sub(r"<{3,}|>{3,}", lambda m: m.group(0)[0] * 2, str(text or ""))
 
 
+def plain_label(text, limit=150):
+    """A name that is safe to show in Markdown: plain words only.
+
+    Book titles and authors come from files and catalogues (a PDF's hidden
+    "title" field, an EPUB, Open Library) and picture names from the student's
+    file name. Streamlit draws Markdown, so a title such as
+    "[Free prizes](https://example.com)" would show up as a clickable link in
+    the banner or the sidebar. The characters Markdown uses for links,
+    pictures, emphasis, code and maths become spaces, web and e-mail addresses
+    lose the part that makes them clickable, and the length is limited.
+    """
+    text = re.sub(r"(?i)\b(?:https?|ftp)://|\bwww\.", "", str(text or ""))
+    text = re.sub(r"[\[\]<>*_`~$\\@\x00-\x1f\x7f]", " ", text)
+    text = " ".join(text.split())
+    if len(text) > limit:
+        text = text[:limit].rstrip()
+    return text
+
+
+def markdown_link(label, url, limit=120):
+    """A clickable Markdown link whose words and address are both safe.
+
+    The words (a web page's title, a review's headline) come from the internet,
+    so they go through `plain_label`: a title such as "Save $5 and $10" can no
+    longer turn into maths, and nothing in it can add emphasis, pictures or a
+    second link. If nothing is left, the site's name is shown instead. The
+    address has spaces, quotes, brackets, backslashes and line breaks
+    percent-encoded, so it cannot end the link early or add a hover text.
+    """
+    url = str(url or "").strip()
+    target = re.sub(r"[\x00-\x20()<>\"\\\x7f]",
+                    lambda match: "%%%02X" % ord(match.group()), url)
+    words = plain_label(label, limit)
+    if not words:
+        match = re.match(r"(?i)[a-z][a-z0-9+.-]*://([^/?#:@\s]+)", url)
+        words = plain_label(match.group(1) if match else "", limit) or "link"
+    return f"[{words}]({target})"
+
+
 def check_text_age_appropriate(client, text, what="web page", title="", url="",
                                system_prompt=CLASSIFIER_SYSTEM_PROMPT):
     """Ask the model whether `text` is suitable for students.

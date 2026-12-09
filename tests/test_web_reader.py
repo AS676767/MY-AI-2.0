@@ -100,6 +100,21 @@ def test_extract_urls_finds_links_and_trims_punctuation():
                                   "http://foo.org/page"]
 
 
+def test_extract_urls_keeps_a_closing_bracket_that_belongs_to_the_address():
+    wiki = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    assert extract_urls(f"see {wiki}") == [wiki]
+    assert extract_urls(f"read {wiki}, please") == [wiki]
+    assert extract_urls(f"Is this right? {wiki}.") == [wiki]
+    assert extract_urls(f"({wiki})") == [wiki]
+    assert extract_urls(f"[Mercury]({wiki})") == [wiki]
+
+
+def test_extract_urls_still_cuts_an_extra_closing_bracket():
+    assert extract_urls("(see https://example.com/a)") == ["https://example.com/a"]
+    assert extract_urls("(https://example.com/a).") == ["https://example.com/a"]
+    assert extract_urls("[https://example.com/a]") == ["https://example.com/a"]
+
+
 def test_extract_urls_none_and_duplicates():
     assert extract_urls("no links here") == []
     assert extract_urls("") == []
@@ -411,7 +426,7 @@ def test_surprise_exception_is_handled():
 def test_header_links_the_page():
     page = Page("https://example.com/v", "Volcanoes [intro]", "text" * 20, False)
     assert page_header(page) == (
-        "🔗 **Page:** [Volcanoes  intro](https://example.com/v)\n\n")
+        "🔗 **Page:** [Volcanoes intro](https://example.com/v)\n\n")
 
 
 def test_header_link_survives_brackets_in_the_address():
@@ -419,9 +434,24 @@ def test_header_link_survives_brackets_in_the_address():
     assert "(https://en.wikipedia.org/wiki/Etna_%28volcano%29)" in page_header(page)
 
 
-def test_header_uses_address_when_there_is_no_title():
+def test_header_uses_site_name_when_there_is_no_title():
     page = Page("https://example.com/v", "", "text" * 20, False)
-    assert "[https://example.com/v](https://example.com/v)" in page_header(page)
+    assert "[example.com](https://example.com/v)" in page_header(page)
+
+
+def test_header_title_is_plain_text():
+    page = Page("https://example.com/v",
+                "Save $5 and $10 *today* [free](https://evil.example)", "x" * 60, False)
+    header = page_header(page)
+    assert "$" not in header and "*today*" not in header
+    assert "[free]" not in header
+    assert header.count("](") == 1 and header.count("https://") == 1
+
+
+def test_header_address_cannot_end_the_link_early():
+    page = Page("https://example.com/a b\"hover\"\n(x)", "T", "x" * 60, False)
+    header = page_header(page)
+    assert "(https://example.com/a%20b%22hover%22%0A%28x%29)" in header
 
 
 def test_unapproved_site_gets_note_and_approved_site_does_not():

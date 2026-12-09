@@ -34,6 +34,8 @@ from safety import (
     REFUSAL_UNSUITABLE_WEBSITE,
     UNSUITABLE,
     check_text_age_appropriate,
+    markdown_link,
+    plain_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -85,11 +87,30 @@ class WebOutcome:
 
 # ---------- finding links in a message ----------
 
+_CLOSERS = {")": "(", "]": "[", "}": "{"}
+
+
+def _trim_trailing_punctuation(url):
+    """Cut sentence punctuation off the end of a pasted address.
+
+    A closing bracket is part of the address when it matches an opening one
+    inside it (Wikipedia's .../Mercury_(planet)); it is cut only when it is
+    extra, as in "(see https://example.com/a)".
+    """
+    while url and url[-1] in _TRAILING_PUNCTUATION:
+        last = url[-1]
+        opener = _CLOSERS.get(last)
+        if opener and url.count(opener) >= url.count(last):
+            break
+        url = url[:-1]
+    return url
+
+
 def extract_urls(text):
     """All web addresses in `text`, in order, without trailing punctuation."""
     urls = []
     for match in URL_PATTERN.findall(text or ""):
-        url = match.rstrip(_TRAILING_PUNCTUATION)
+        url = _trim_trailing_punctuation(match)
         if url and url not in urls:
             urls.append(url)
     return urls
@@ -378,22 +399,16 @@ def page_label(page_context):
     The title comes from a web page, so anything that Markdown would turn into
     a link, picture, emphasis or math is turned into a plain space first."""
     title = re.sub(r"[\[\]()<>*_`~$\\|#!\n\r\t]", " ",
-                   str((page_context or {}).get("title") or ""))
+                   plain_label((page_context or {}).get("title"), 400))
     title = " ".join(title.split())[:80].strip()
     if title:
         return title
     return "a web page"
 
 
-def _link_title(page):
-    title = re.sub(r"[\[\]\n\r]", " ", page.title or "").strip()
-    return title or page.url
-
-
 def page_header(page):
-    """A link to the page, shown above the answer."""
-    link = page.url.replace("(", "%28").replace(")", "%29")
-    return f"🔗 **Page:** [{_link_title(page)}]({link})\n\n"
+    """A link to the page, shown above the answer (plain title, safe address)."""
+    return f"🔗 **Page:** {markdown_link(page.title, page.url)}\n\n"
 
 
 def page_footer(page):

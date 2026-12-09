@@ -249,3 +249,23 @@ def test_book_id_is_stable_and_differs_between_books():
     a = book_from_text(SENTENCE * 10, "A")
     assert a.book_id == book_from_text(SENTENCE * 10, "A").book_id
     assert a.book_id != book_from_text(SENTENCE * 11, "A").book_id
+
+
+# ---------- plain-text files saved in different ways ----------
+
+TEXT_FILE = "Café au lait, “quoted” — and a dash. " + SENTENCE * 5
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16", "cp1252"])
+def test_text_files_are_read_whatever_they_were_saved_as(encoding):
+    book = load_book("notes.txt", TEXT_FILE.encode(encoding))
+    assert book.text.startswith("Café au lait, “quoted” — and a dash.")
+    assert "\x00" not in book.text and "﻿" not in book.text
+    assert "�" not in book.text
+
+
+def test_a_download_cut_off_in_the_middle_of_a_letter_stays_utf8():
+    data = ("é" * 300).encode("utf-8")[:-1]      # last letter is cut in half
+    text = book_reader.decode_text(data)
+    assert text.startswith("é" * 299)
+    assert "Ã" not in text

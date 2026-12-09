@@ -12,12 +12,30 @@ No Streamlit code here, so it can be tested on its own.
 import re
 from urllib.parse import unquote, urlparse
 
+# The start of any address that can become a clickable link or a loaded
+# picture: a web address, "www.", "//host" (which the browser reads as
+# https://host), or a scheme such as ftp: or mailto:. Letters-and-colon text
+# such as a ratio "(3:4)" is not matched, so maths in brackets is left alone.
+_SCHEMES = r"(?:ftps?|mailto|tel|sms|javascript|vbscript|data|file|blob|intent)"
+_LINK_START = rf"(?:https?://|www\.|{_SCHEMES}:|//)"
+# The rest of an address: no spaces, and brackets only when they come in pairs
+# (so a page such as .../Mercury_(planet) is read in one piece).
+_LINK_REST = r"(?:[^()\s>]|\([^()\s>]*\))*"
+_LINK_ADDRESS = _LINK_START + _LINK_REST
+
 # [label](https://address) (also ![label](...) and an optional "title")
 _MARKDOWN_LINK = re.compile(
-    r"!?\[([^\]\n]*)\]\(\s*<?((?:https?://|www\.)[^)\s>]*)>?"
+    r"!?\[([^\]\n]*)\]\(\s*<?(" + _LINK_ADDRESS + r")>?"
     r"(?:\s+\"[^\"]*\")?\s*\)",
     re.IGNORECASE,
 )
+# A reference-style link target on a line of its own:  [1]: https://address
+_REFERENCE_TARGET = re.compile(
+    r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?(" + _LINK_ADDRESS + r")>?[^\n]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# An automatic link such as <mailto:someone@example.com> or <ftp://host/file>.
+_ODD_AUTOLINK = re.compile(rf"<{_SCHEMES}:[^>\s]*>", re.IGNORECASE)
 # A plain address in the text.
 _BARE_LINK = re.compile(r"(?:https?://|www\.)[^\s<>\[\]]+", re.IGNORECASE)
 # A line with nothing left but a list marker.
@@ -90,7 +108,7 @@ def remove_unlisted_links(text, allowed):
     deleted. A line that is left empty by this (such as a "- " list item) is
     dropped.
     """
-    if not text or ("http" not in text.lower() and "www." not in text.lower()):
+    if not text or not re.search(r"http|www\.|//|:", text, re.IGNORECASE):
         return text
 
     def keep_markdown(match):
@@ -104,7 +122,14 @@ def remove_unlisted_links(text, allowed):
             return match.group(0)
         return tail
 
+    def keep_reference(match):
+        if normalize_url(match.group(1)) in allowed:
+            return match.group(0)
+        return ""
+
     new_text = _MARKDOWN_LINK.sub(keep_markdown, text)
+    new_text = _REFERENCE_TARGET.sub(keep_reference, new_text)
+    new_text = _ODD_AUTOLINK.sub("", new_text)
     new_text = _BARE_LINK.sub(keep_bare, new_text)
     if new_text == text:
         return text

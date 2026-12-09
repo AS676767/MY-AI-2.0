@@ -19,7 +19,7 @@ import book_reader
 import chat_logic
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
-from safety import STUDENT_SAFETY_RULES
+from safety import STUDENT_SAFETY_RULES, markdown_link
 from wellbeing import WELLBEING_RULES
 from gemini_client import (
     BUSY_MESSAGE,
@@ -118,9 +118,7 @@ def about_footer(book):
     for link in book.get("links") or []:
         if not isinstance(link, dict) or not str(link.get("url", "")).startswith("http"):
             continue
-        title = re.sub(r"[\[\]\n\r]", " ", str(link.get("title") or "")).strip()
-        address = link["url"].replace("(", "%28").replace(")", "%29")
-        items.append(f"- [{title or link['url']}]({address})")
+        items.append("- " + markdown_link(link.get("title"), link["url"]))
     if items:
         parts.append("**Sources:**\n" + "\n".join(items))
     return "\n\n" + "\n\n".join(parts)
