@@ -122,3 +122,47 @@ def test_word_sources_at_the_end_of_a_sentence_is_not_lost():
     out = "".join(stream_without_made_up_links(
         iter(["Check the ", "sources"]), []))
     assert out == "Check the sources"
+
+
+def test_links_with_no_http_in_front_are_removed_too():
+    # "//host" is read by the browser as https://host; ftp:/mailto: also link.
+    assert clean("See [prize](//evil.example/x) now") == "See prize now"
+    assert clean("Get [it](ftp://evil.example/f).") == "Get it."
+    assert clean("[mail me](mailto:a@evil.example)") == "mail me"
+    assert clean("[x](javascript:alert(1)) z") == "x z"
+    assert clean("A <mailto:a@evil.example> b") == "A b"
+
+
+def test_pictures_from_unlisted_addresses_are_removed():
+    assert clean("![cat](//evil.example/a.png) hi") == "cat hi"
+
+
+def test_reference_style_links_to_unlisted_addresses_are_removed():
+    text = "Read [this][1].\n\n[1]: //evil.example/x\n\nEnd"
+    out = clean(text)
+    assert "evil.example" not in out
+    assert "Read [this][1]." in out and "End" in out
+    kept = f"Read [this][1].\n[1]: {REAL}"
+    assert clean(kept) == kept
+
+
+def test_maths_in_brackets_is_not_mistaken_for_a_link():
+    text = "The ratio [a](3:4) and the point [x](a:b) stay."
+    assert clean(text) == text
+
+
+def test_a_real_link_with_brackets_in_the_address_is_kept_whole():
+    url = "https://example.org/wiki/Mercury_(planet)"
+    allowed = {normalize_url(url)}
+    markdown = f"Read [Mercury]({url}) for more."
+    assert remove_unlisted_links(markdown, allowed) == markdown
+    bare = f"Read {url} for more."
+    assert remove_unlisted_links(bare, allowed) == bare
+
+
+def test_streaming_also_removes_links_without_http():
+    text = "Look [here](//evil.example/x) and [there](" + REAL + ") ok."
+    for size in (1, 3, 7, 50):
+        out = streamed(text, size)
+        assert "evil.example" not in out
+        assert REAL in out
