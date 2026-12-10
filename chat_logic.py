@@ -328,7 +328,34 @@ _SMALL_TALK = {
     "who are you", "what are you", "what is your name",
     "what's your name", "whats your name", "what can you do",
     "what do you do", "help", "help me",
+    # Short pleasantries that usually come with, or right after, the ones above.
+    "good job", "nice one", "good one", "well done", "nice work", "great job",
+    "perfect", "excellent", "amazing", "wonderful", "fantastic", "brilliant",
+    "alright", "oh", "ah", "aha", "hmm", "right",
+    "that helps", "that helped", "that was helpful", "makes sense",
+    "i understand", "understood", "i appreciate it", "appreciate it",
+    "no problem", "you're welcome", "youre welcome", "you too",
+    # ("a" is dropped as filler before matching, so it is not written here.)
+    "have nice day", "have good day", "have great day",
+    "take care", "later", "talk later", "talk to you later",
 }
+
+
+def _is_run_of_small_talk(words):
+    """Can `words` be split into phrases that are all in _SMALL_TALK?
+
+    "ok thanks", "lol thanks", "bye bye" and "good job thank you" are two or
+    more pleasantries in a row. Every part has to be a known pleasantry, so
+    one real word ("ok thanks, what is a noun") makes the whole message a
+    real question.
+    """
+    reachable = [True] + [False] * len(words)   # reachable[i]: words[:i] fit
+    for end in range(1, len(words) + 1):
+        for start in range(max(0, end - 4), end):   # the longest phrase: 4 words
+            if reachable[start] and " ".join(words[start:end]) in _SMALL_TALK:
+                reachable[end] = True
+                break
+    return reachable[len(words)]
 
 
 def is_small_talk(question):
@@ -336,17 +363,18 @@ def is_small_talk(question):
 
     Deliberately strict: the WHOLE message has to be small talk, so "thanks,
     but why is the sky blue?" is still a real question and is searched.
+    Several pleasantries in a row ("ok thanks", "good job, bye!") count too.
     A message with nothing to search for at all (empty, or only emoji) counts
-    too.
+    as well.
     """
-    text = str(question or "").lower().replace("’", "'")
+    text = str(question or "").lower().replace("\u2019", "'")
     words = re.findall(r"[a-z0-9']+", text)
     if len(words) > 8:
         return False
     if not words:
         return True
     kept = [word for word in words if word not in _SMALL_TALK_FILLER]
-    return not kept or " ".join(kept) in _SMALL_TALK
+    return not kept or _is_run_of_small_talk(kept)
 
 
 def stays_in_plain_chat(question, small_talk_too=True):

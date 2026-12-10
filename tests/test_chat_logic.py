@@ -513,6 +513,26 @@ def test_small_talk_is_recognised(message):
 
 
 @pytest.mark.parametrize("message", [
+    "ok thanks", "Okay, thank you!", "lol thanks", "good job", "Great job, thanks!",
+    "bye bye", "thanks, bye", "oh ok", "got it, thanks!", "nice one",
+    "that helps a lot", "perfect, thank you so much", "well done",
+    "Thanks! Have a good day", "no problem", "hmm ok",
+])
+def test_several_pleasantries_in_a_row_are_small_talk(message):
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
+    "ok thanks, what is a noun", "good job on the rain forest",
+    "right triangle", "what is a good job", "the right answer",
+    "no problem solving steps", "well done steak temperature",
+    "bye bye birdie plot", "thank you note format", "yes", "no", "sure",
+])
+def test_a_pleasantry_with_a_real_word_is_still_a_question(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
     "why is the sky blue?", "thanks, but why is the sky blue?",
     "hi, what is photosynthesis?", "What is 2 + 2?", "who are the Beatles?",
     "who was Marie Curie", "what can you do with fractions?",
@@ -523,7 +543,7 @@ def test_real_questions_are_not_small_talk(message):
     assert not is_small_talk(message)
 
 
-@pytest.mark.parametrize("message", ["hi", "Thanks!", "who are you?"])
+@pytest.mark.parametrize("message", ["hi", "Thanks!", "who are you?", "ok thanks", "bye bye"])
 def test_small_talk_does_not_use_a_search(message):
     tavily = MagicMock()
     assert search_approved_websites(tavily, message) == []

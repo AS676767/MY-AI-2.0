@@ -16,6 +16,9 @@ PRIVATE = "my stepdad hits me"
 def test_small_talk_and_private_messages_stay_in_plain_chat():
     assert stays_in_plain_chat("thanks!")
     assert stays_in_plain_chat("ok")
+    # Two pleasantries in a row must not send the whole book to Gemini either.
+    assert stays_in_plain_chat("ok thanks")
+    assert stays_in_plain_chat("good job, bye!")
     assert stays_in_plain_chat(PRIVATE)
     assert stays_in_plain_chat("kids at school are bullying me")
 
@@ -23,6 +26,7 @@ def test_small_talk_and_private_messages_stay_in_plain_chat():
 def test_real_questions_do_not():
     assert not stays_in_plain_chat("Who guards the mountain?")
     assert not stays_in_plain_chat("thanks, but who is the dragon?")
+    assert not stays_in_plain_chat("ok thanks, who is the dragon?")
     assert not stays_in_plain_chat("Summarize chapter 2")
     assert not stays_in_plain_chat("What is bullying?")
 
