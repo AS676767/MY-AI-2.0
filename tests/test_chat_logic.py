@@ -619,6 +619,26 @@ def test_several_pleasantries_in_a_row_are_small_talk(message):
 
 
 @pytest.mark.parametrize("message", [
+    "Thanks for the help!", "thank you for helping me", "thanks so much for your answer",
+    "Thanks for the quick explanation", "thx for the info", "thanks for the help, bye",
+    "no thanks", "No thank you", "never mind", "that's all, thanks", "See you tomorrow!",
+    "bye for now", "thanks for everything",
+])
+def test_thanks_for_the_help_is_small_talk(message):
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
+    "thanks for the recipe for pancakes", "thanks for the help, what is a noun",
+    "thanks for the time zone", "thanks for the help with fractions",
+    "thank you for", "what is the answer for the help desk",
+    "explain thanks for the help", "never mind the gap in the wall",
+])
+def test_a_thank_you_with_a_real_question_is_still_searched(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
     "ok thanks, what is a noun", "good job on the rain forest",
     "right triangle", "what is a good job", "the right answer",
     "no problem solving steps", "well done steak temperature",

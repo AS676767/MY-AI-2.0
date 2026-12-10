@@ -347,7 +347,23 @@ _SMALL_TALK = {
     # ("a" is dropped as filler before matching, so it is not written here.)
     "have nice day", "have good day", "have great day",
     "take care", "later", "talk later", "talk to you later",
+    "no thanks", "no thank you", "never mind", "nevermind", "thats all",
+    "that's all", "bye for now", "see you tomorrow", "see you soon",
+    "see you next time", "good bye", "have fun",
 }
+
+# "Thanks for the help" / "thank you for helping me" / "thanks for your
+# answer": a thank-you followed by the usual reasons for it. Only words from
+# this short list may follow "for", so "thanks for the recipe for pancakes"
+# (which has real words in it) is still treated as a real message.
+_THANKS_FOR = re.compile(
+    r"\b(thanks|thank you|thx|ty)\s+(?:so much\s+|a lot\s+)?for\s+"
+    r"(?:(?:the|your|all|all the|all your|that|this|my|you|me|it|everything|"
+    r"helping|help|helpful|explaining|explanation|explanations|answer|"
+    r"answers|answering|info|information|advice|quick|fast|great|good|nice|"
+    r"clear|simple|time|today|"
+    r"and)\b\s*)+"
+)
 
 
 def _is_run_of_small_talk(words):
@@ -380,6 +396,8 @@ def is_small_talk(question):
     words = re.findall(r"[a-z0-9']+", text)
     if len(words) > 8:
         return False
+    # "thanks for the help" is just "thanks" (see _THANKS_FOR).
+    words = _THANKS_FOR.sub(r"\1 ", " ".join(words)).split()
     if not words:
         return True
     kept = [word for word in words if word not in _SMALL_TALK_FILLER]
