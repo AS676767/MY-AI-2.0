@@ -13,6 +13,7 @@ from collections import OrderedDict
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
+from friendly_errors import is_request_too_large
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
 from safety import STUDENT_SAFETY_RULES, neutralize_markers
@@ -32,6 +33,14 @@ MAX_ANSWER_TOKENS = 6000
 REASONING_EFFORT = "medium"
 # If the model still comes back empty, ask once more before giving up.
 EMPTY_ANSWER_RETRIES = 1
+# Groq's free plan refuses a request that is too big for one minute's
+# allowance (HTTP 413, "Request too large"): the words sent PLUS the room kept
+# for the answer count. When that happens the request is sent once more in a
+# smaller form (see shrink_request) instead of showing an error.
+SHRUNK_ANSWER_TOKENS = 2500     # room for the answer in the smaller request
+SHRUNK_BLOCK_CHARS = 4000       # longest source / page / book block kept
+SHRUNK_MESSAGE_CHARS = 2000     # longest chat message kept
+SHRUNK_HISTORY_MESSAGES = 3     # most chat messages kept
 # How "creative" the model's word choice is (0 = most careful, 1 = most
 # varied). This model's built-in setting is 1, which makes it more likely to
 # make facts up; a low value keeps it to what it actually knows. Used for
@@ -642,6 +651,50 @@ def _stream_once(client, api_messages, model, max_tokens,
             yield piece
 
 
+_MARKED_BLOCK = re.compile(r"<<<([A-Z][A-Z ]*)\n(.*?)\n\1>>>", re.DOTALL)
+
+
+def _clip_marked_blocks(text, limit):
+    """Cut every <<<NAME ... NAME>>> block (sources, a page, a book passage)
+    in `text` to `limit` characters, keeping its markers."""
+    def shorten(match):
+        name, body = match.group(1), match.group(2)
+        return f"<<<{name}\n{_clip(body, limit)}\n{name}>>>"
+    return _MARKED_BLOCK.sub(shorten, text)
+
+
+def shrink_request(api_messages):
+    """A smaller version of a request that Groq said was too big.
+
+    The system message keeps its rules, but each block of source, page or book
+    text in it is cut short. Only the last few chat messages are kept (the
+    newest one, the question, always), each cut short, starting with a
+    student message.
+    """
+    system = []
+    chat = []
+    for message in api_messages:
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "system":
+            system.append({
+                "role": "system",
+                "content": _clip_marked_blocks(
+                    str(message.get("content", "")), SHRUNK_BLOCK_CHARS),
+            })
+        else:
+            chat.append(message)
+    kept = []
+    for message in chat[-SHRUNK_HISTORY_MESSAGES:]:
+        content = str(message.get("content", ""))
+        if len(content) > SHRUNK_MESSAGE_CHARS:
+            content = content[-SHRUNK_MESSAGE_CHARS:]
+        kept.append({**message, "content": content})
+    while len(kept) > 1 and kept[0].get("role") != "user":
+        kept.pop(0)
+    return system + kept
+
+
 def stream_answer(client, api_messages, model=CHAT_MODEL,
                   max_tokens=MAX_ANSWER_TOKENS,
                   retries=EMPTY_ANSWER_RETRIES,
@@ -652,17 +705,35 @@ def stream_answer(client, api_messages, model=CHAT_MODEL,
     When that happens (nothing at all was yielded) the request is repeated
     up to `retries` more times, so the student rarely sees an empty reply.
     Once any text has been shown, the answer is never restarted.
+
+    If Groq says the request is too big ("Request too large", common on the
+    free plan) before anything was written, it is sent once more in a smaller
+    form (shorter sources and chat, a smaller answer limit).
     """
-    for attempt in range(retries + 1):
+    messages, tokens = api_messages, max_tokens
+    shrunk = False
+    attempt = 0
+    while attempt <= retries:
         got_text = False
-        for piece in _stream_once(client, api_messages, model, max_tokens,
-                                  temperature):
-            got_text = True
-            yield piece
+        try:
+            for piece in _stream_once(client, messages, model, tokens,
+                                      temperature):
+                got_text = True
+                yield piece
+        except Exception as error:
+            if got_text or shrunk or not is_request_too_large(error):
+                raise
+            logger.warning("Request too large for the model; trying a "
+                           "smaller one: %s", error)
+            shrunk = True
+            messages = shrink_request(api_messages)
+            tokens = min(max_tokens, SHRUNK_ANSWER_TOKENS)
+            continue
         if got_text:
             return
         logger.warning("Empty answer from the model (attempt %d of %d)",
                        attempt + 1, retries + 1)
+        attempt += 1
 
 
 def build_source_context(matches):

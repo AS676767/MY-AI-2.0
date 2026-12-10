@@ -13,6 +13,10 @@ GENERIC_ERROR_MESSAGE = "Sorry, something went wrong. Please try again."
 BUSY_ERROR_MESSAGE = (
     "MY AI is busy right now. Please try again in a minute."
 )
+TOO_LARGE_ERROR_MESSAGE = (
+    "That was too much for me to read at once. Please try a shorter question, "
+    "or wait a minute and ask again."
+)
 
 
 # "429" only counts as a whole number: "Error code: 429" yes, but not the
@@ -34,8 +38,25 @@ def _looks_like_rate_limit(error):
     )
 
 
+def is_request_too_large(error):
+    """True when Groq refused a request because it was too big (HTTP 413).
+
+    On the free plan this happens when the question, the chat so far, the web
+    pages and the room kept for the answer add up to more than the allowance
+    for one minute ("Request too large ... tokens per minute").
+    """
+    if getattr(error, "status_code", None) == 413:
+        return True
+    text = str(error).lower()
+    return ("request too large" in text
+            or "reduce your message size" in text
+            or "request_too_large" in text)
+
+
 def friendly_error_message(error):
     """The message a student sees for `error`. Never includes error details."""
+    if is_request_too_large(error):
+        return TOO_LARGE_ERROR_MESSAGE
     if _looks_like_rate_limit(error):
         return BUSY_ERROR_MESSAGE
     return GENERIC_ERROR_MESSAGE

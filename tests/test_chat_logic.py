@@ -11,6 +11,7 @@ from chat_logic import (
     get_path_limits,
     is_approved_url,
     search_approved_websites,
+    shrink_request,
     stream_answer,
     trim_history,
 )
@@ -384,6 +385,101 @@ def test_stream_answer_never_restarts_once_text_was_shown():
     pieces = list(stream_answer(client, [{"role": "user", "content": "hi"}]))
 
     assert pieces == ["Hello"]
+    assert client.chat.completions.create.call_count == 1
+
+
+# ---------- a request that is too big for Groq's free allowance ----------
+
+class _TooLarge(Exception):
+    status_code = 413
+
+
+def test_shrink_request_cuts_sources_page_and_chat_but_keeps_the_rules():
+    from chat_logic import (SHRUNK_BLOCK_CHARS, SHRUNK_HISTORY_MESSAGES,
+                            SHRUNK_MESSAGE_CHARS)
+    matches = [{"url": f"https://nasa.gov/{n}", "content": "word " * 2000}
+               for n in range(4)]
+    page = {"url": "https://example.com/p", "title": "T",
+            "text": "page " * 5000, "approved": False}
+    system = build_system_message(matches, page=page)
+    long_chat = []
+    for n in range(8):
+        long_chat += [{"role": "user", "content": f"question {n} " + "q" * 5000},
+                      {"role": "assistant", "content": "a" * 5000}]
+    long_chat.append({"role": "user", "content": "the newest question"})
+
+    small = shrink_request([system] + long_chat)
+
+    assert small[0]["role"] == "system"
+    assert len(small[0]["content"]) < len(system["content"]) / 2
+    # The rules and the markers around the untrusted text are still there.
+    assert "How to write your answers" in small[0]["content"]
+    assert "<<<SOURCES" in small[0]["content"]
+    assert "SOURCES>>>\n" in small[0]["content"] + "\n"
+    assert "PAGE TEXT>>>" in small[0]["content"]
+    chat = small[1:]
+    assert len(chat) <= SHRUNK_HISTORY_MESSAGES
+    assert chat[0]["role"] == "user"
+    assert chat[-1]["content"] == "the newest question"
+    assert all(len(m["content"]) <= SHRUNK_MESSAGE_CHARS for m in chat)
+    block = small[0]["content"].split("<<<SOURCES\n")[1].split("\nSOURCES>>>")[0]
+    assert len(block) <= SHRUNK_BLOCK_CHARS + 10
+
+
+def test_shrink_request_leaves_a_short_request_alone():
+    messages = [{"role": "system", "content": "Be kind."},
+                {"role": "user", "content": "hi"}]
+    assert shrink_request(messages) == messages
+
+
+def test_stream_answer_sends_a_smaller_request_when_the_first_is_too_large():
+    from chat_logic import SHRUNK_ANSWER_TOKENS
+    client = MagicMock()
+    client.chat.completions.create.side_effect = [
+        _TooLarge("Request too large ... Limit 8000, Requested 14290"),
+        iter([_chunk("Answer")]),
+    ]
+    system = build_system_message(
+        [{"url": "https://nasa.gov/a", "content": "x " * 5000}])
+    messages = [system, {"role": "user", "content": "hi"}]
+
+    assert list(stream_answer(client, messages)) == ["Answer"]
+
+    first, second = client.chat.completions.create.call_args_list
+    assert second.kwargs["max_tokens"] == SHRUNK_ANSWER_TOKENS
+    assert second.kwargs["max_tokens"] < first.kwargs["max_tokens"]
+    assert (len(second.kwargs["messages"][0]["content"])
+            < len(first.kwargs["messages"][0]["content"]))
+
+
+def test_stream_answer_gives_up_if_the_smaller_request_is_too_large_too():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = _TooLarge("Request too large")
+    with pytest.raises(_TooLarge):
+        list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+    assert client.chat.completions.create.call_count == 2
+
+
+def test_stream_answer_raises_other_errors_without_a_second_try():
+    client = MagicMock()
+    client.chat.completions.create.side_effect = RuntimeError("Connection reset")
+    with pytest.raises(RuntimeError):
+        list(stream_answer(client, [{"role": "user", "content": "hi"}]))
+    assert client.chat.completions.create.call_count == 1
+
+
+def test_stream_answer_does_not_restart_when_the_error_comes_mid_answer():
+    def broken():
+        yield _chunk("Half an ans")
+        raise _TooLarge("Request too large")
+
+    client = MagicMock()
+    client.chat.completions.create.return_value = broken()
+    pieces = []
+    with pytest.raises(_TooLarge):
+        for piece in stream_answer(client, [{"role": "user", "content": "hi"}]):
+            pieces.append(piece)
+    assert pieces == ["Half an ans"]
     assert client.chat.completions.create.call_count == 1
 
 
