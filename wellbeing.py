@@ -19,12 +19,12 @@ WELLBEING_RULES = (
     "When a student may be in trouble (their safety comes before everything "
     "else in these rules):\n"
     "- If a student says they want to hurt themselves or end their life, "
-    "that someone is hurting, abusing, threatening or bullying them, or "
-    "that they or someone else is in danger, answer with warmth and care "
+    "that someone is hurting, abusing, threatening, teasing or bullying "
+    "them, or that they or someone else is in danger, answer with warmth and care "
     "first. Don't lecture, don't panic, and keep it short and calm.\n"
     "- The same goes for a student who says they feel hopeless, worthless, "
-    "very alone, or that they hate themselves or that nobody cares about "
-    "them. Don't start with facts or a list of tips: say first that you are "
+    "very alone or left out, or that they hate themselves or that nobody "
+    "cares about them. Don't start with facts or a list of tips: say first that you are "
     "sorry they feel this way and that their feelings matter, and ask "
     "gently if they would like to tell you more. Don't act as if you can "
     "fix everything yourself.\n"
@@ -61,7 +61,8 @@ _NEEDS_CARE = re.compile(
     # long as the sentence says they are doing it to "me".
     r"|(?:is|are|was|were|keeps?|kept)\s+(?:\w+\s+)?"
     r"(?:hurting|hitting|abusing|beating|touching|threatening|(?:cyber\s*)?bullying|"
-    r"harassing|stalking|picking\s+on|kicking|choking)\s+me"
+    r"harassing|stalking|picking\s+on|kicking|choking|teasing|mocking|"
+    r"laughing\s+at|making\s+fun\s+of)\s+me"
     r"|(?:hits|beats|abuses|threatens|(?:cyber\s*)?bullies|choked|chokes)\s+me"
     r"|(?:i\s+am|i'm|im|i've\s+been|ive\s+been)\s+(?:\w+\s+)?being\s+"
     r"(?:(?:cyber\s*)?bullied|abused|hit|beaten|threatened|harassed|stalked|"
@@ -85,7 +86,21 @@ _PERSON = (
     r"(?:my|our)\s+(?:\w+\s+)?(?:dad|mom|mum|father|mother|stepdad|stepmom|"
     r"stepfather|stepmother|brother|sister|uncle|aunt|cousin|teacher|coach|"
     r"babysitter|neighbou?r|boyfriend|girlfriend|classmates?|"
-    r"parents?|grandpa|grandfather))"
+    r"parents?|grandpa|grandfather|friends?))"
+)
+# Hurtful words and being left out. "Mean" and "cruel" need "to me" and
+# "calls me names" needs "names", so "my mom is calling me for dinner" is not
+# caught.
+_UNKIND_THEN_ME = (
+    r"(?:teases?|teased|mocks?|mocked|laugh(?:s|ed)?\s+at|"
+    r"(?:makes?|made)\s+fun\s+of|ignores?|ignored|excludes?|excluded)\s+me"
+)
+_UNKIND_WITH_ME_INSIDE = (
+    r"(?:(?:leaves?|left)\s+me\s+out|(?:calls?|called)\s+me\s+names)"
+)
+_MEAN_TO_ME = (
+    r"(?:is|are|was|were|being|been)\s+(?:so\s+|really\s+|very\s+)?"
+    r"(?:mean|rude|nasty|unkind|horrible|cruel)\s+to\s+me"
 )
 _DONE_TO_ME = (
     r"(?:hurts?|hit|hits|punch(?:es|ed)?|kick(?:s|ed)?|push(?:es|ed)?|"
@@ -96,6 +111,8 @@ _DONE_TO_ME = (
 _NEEDS_CARE_MORE = re.compile(
     r"\b(?:"
     + _PERSON + r"(?:\s+(?:\w+\s+){0,2}?|\s+)" + _DONE_TO_ME + r"\s+me"
+    + r"|" + _PERSON + r"(?:\s+(?:\w+\s+){0,2}?|\s+)(?:"
+    + _UNKIND_THEN_ME + r"|" + _UNKIND_WITH_ME_INSIDE + r"|" + _MEAN_TO_ME + r")"
     + r"|(?:will|would|gonna|going\s+to|said\s+(?:he|she|they)\s+(?:will|would))"
       r"\s+(?:hurt|hit|kill|beat)\s+me"
     r"|(?:(?:i|i'm|im|i\s+am)\s+)?(?:don't|dont|do\s+not|never)\s+feel\s+safe"
@@ -141,6 +158,10 @@ _NEEDS_CARE_FEELINGS = re.compile(
     r"|(?:i\s+feel|i\s+am|i'm|im)\s+" + _VERY +
     r"(?:hopeless)" + _NOT_ABOUT_A_SUBJECT +
     r"|i\s+feel\s+" + _VERY + r"(?:alone|lonely|empty)"
+    r"|(?:i\s+am|i'm|im)\s+" + _VERY + r"lonely"
+    r"|(?:i\s+am|i'm|im)\s+(?:so|really|very|completely|totally)\s+alone"
+    r"|(?:nobody|no\s+one)\s+(?:wants\s+to\s+)?(?:plays?|talks?|sits?|eats?)"
+    r"\s+(?:with|to|by)\s+me(?!\s+about\b)"
     r"|i\s+feel\s+" + _VERY + r"useless" + _NOT_ABOUT_A_SUBJECT +
     r"|i\s+feel\s+like\s+a\s+(?:burden|failure|nobody)"
     r"|i\s+(?:have|got)\s+(?:no\s+one|nobody|no\s+friends?)"
