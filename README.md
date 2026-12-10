@@ -92,7 +92,7 @@ The sidebar keeps **New Chat** and the recent conversations. Everything less nee
 
 ## When a student is in trouble
 
-If a student says they want to hurt themselves, that someone is hurting or bullying them, or that they are in danger, MY AI answers with care first: it stays calm and kind, encourages them to tell a trusted adult (parent, teacher, school counselor), mentions 911 for immediate danger and 988 (call or text, US and Canada), and never gives methods or invents phone numbers. The rules are in `wellbeing.py` and are part of the chat, book and picture prompts. Such a message is also never sent to the Tavily search. MY AI is not a replacement for a real person: the answer always points to one.
+If a student says they want to hurt themselves, that someone is hurting or bullying them, that they are in danger, or that they feel hopeless, very alone or hate themselves, MY AI answers with care first: it stays calm and kind, encourages them to tell a trusted adult (parent, teacher, school counselor), mentions 911 for immediate danger and 988 (call or text, US and Canada), and never gives methods or invents phone numbers. The rules are in `wellbeing.py` and are part of the chat, book and picture prompts. Such a message is also never sent to the Tavily search (or to Gemini). MY AI is not a replacement for a real person: the answer always points to one.
 
 ## Analyze a website
 

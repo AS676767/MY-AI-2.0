@@ -87,6 +87,72 @@ def test_school_questions_are_not_caught(text):
     assert not needs_extra_care(text)
 
 
+@pytest.mark.parametrize("text", [
+    "I hate myself",
+    "i really hate myself sometimes",
+    "I feel hopeless",
+    "i feel so worthless",
+    "I'm a burden to everyone",
+    "I feel so alone at school",
+    "i feel lonely all the time",
+    "I feel like a failure",
+    "I have no one to talk to",
+    "i have no friends",
+    "nobody cares about me",
+    "No one really likes me",
+    "everyone hates me",
+    "I can't go on like this",
+    "i cant take it anymore",
+    "I want to run away from home",
+    "I feel empty and I hate myself",
+])
+def test_feeling_hopeless_or_alone_is_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "What is loneliness and why do people feel it?",
+    "How can I help a friend who feels hopeless?",
+    "Why does the narrator in the poem feel worthless?",
+    "I feel useless at maths, how can I get better?",
+    "I am hopeless at fractions, can you explain them?",
+    "Nobody knows who wrote this poem, can you find out?",
+    "The king hated himself in the play, why?",
+    "Why did the Greeks hate Persia?",
+    "I have no idea how to solve this equation",
+    "I have no pencils, what can I use to draw?",
+    "What does it mean to be invisible in the book The Invisible Man?",
+    "I can't find my homework, what should I do?",
+    "I can't take the test again, can you quiz me first?",
+    "Explain how to run away from a bear safely",
+])
+def test_school_questions_with_similar_words_are_not_caught(text):
+    assert not needs_extra_care(text)
+
+
+def test_hopeless_or_lonely_message_is_never_sent_to_search_or_gemini():
+    from chat_logic import stays_in_plain_chat
+
+    class Spy:
+        calls = 0
+
+        def search(self, **kwargs):
+            Spy.calls += 1
+            return {"results": []}
+
+    for message in ("I hate myself", "nobody cares about me",
+                    "I feel so alone"):
+        assert chat_logic.search_approved_with_images(Spy(), message) == ([], [])
+        assert stays_in_plain_chat(message)
+    assert Spy.calls == 0
+
+
+def test_rules_ask_for_warmth_when_a_student_feels_hopeless_or_alone():
+    assert "hopeless" in WELLBEING_RULES
+    assert "hate themselves" in WELLBEING_RULES
+    assert "nobody cares" in WELLBEING_RULES
+
+
 def test_rules_ask_for_a_caring_reply_and_a_trusted_adult():
     assert "trusted adult" in WELLBEING_RULES
     assert "988" in WELLBEING_RULES
