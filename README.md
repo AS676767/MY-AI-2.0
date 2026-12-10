@@ -92,7 +92,7 @@ The sidebar keeps **New Chat** and the recent conversations. Everything less nee
 
 ## When a student is in trouble
 
-If a student says they want to hurt themselves, that someone is hurting or bullying them, or that they are in danger, MY AI answers with care first: it stays calm and kind, encourages them to tell a trusted adult (parent, teacher, school counselor), mentions 911 for immediate danger and 988 (call or text, US and Canada), and never gives methods or invents phone numbers. The rules are in `wellbeing.py` and are part of the chat, book and picture prompts. Such a message is also never sent to the Tavily search. MY AI is not a replacement for a real person: the answer always points to one.
+If a student says they want to hurt themselves, that someone is hurting or bullying them, that they are in danger, or that they feel hopeless, very alone or hate themselves, MY AI answers with care first: it stays calm and kind, encourages them to tell a trusted adult (parent, teacher, school counselor), mentions 911 for immediate danger and 988 (call or text, US and Canada), and never gives methods or invents phone numbers. The rules are in `wellbeing.py` and are part of the chat, book and picture prompts. Such a message is also never sent to the Tavily search (or to Gemini). MY AI is not a replacement for a real person: the answer always points to one.
 
 ## Analyze a website
 
@@ -112,6 +112,7 @@ Open **📚 Analyze a book**, upload a PDF, EPUB or Word (.docx) file (or paste 
 - With a `GEMINI_API_KEY`, the book goes to a free-tier Gemini model (names are in `ai_config.py`; check [Google's pricing page](https://ai.google.dev/gemini-api/docs/pricing) now and then and edit the list). If Gemini is busy (HTTP 429) MY AI says to try again in a minute. If Gemini fails, or there is no key, MY AI cuts the book into pieces, saves them in a small in-memory ChromaDB (`rag.py`) and answers with Groq from the best-matching pieces, saying so.
 - Limits: 25 MB per file, about 800,000 characters of text (longer books are cut and the answer says so). Scanned PDFs (pictures of pages) can't be read yet.
 - **Privacy:** Google may use content sent through the free Gemini tier to improve its products, so the box tells people to use only books they are happy to share.
+- **Small talk and private messages stay out of Gemini:** while a book (or a picture) is loaded, a message that is only "thanks!", "ok" or a greeting is answered by the normal Groq chat instead of sending the whole book to Gemini again, which saves the free allowance. A message in which a student says something serious (for example that someone is hurting or bullying them) is also answered kindly by Groq only, and it (with MY AI's reply) is left out of the chat history that goes to Gemini with later questions.
 
 ## Find a book on the internet
 

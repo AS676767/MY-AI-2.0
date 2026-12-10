@@ -22,6 +22,12 @@ WELLBEING_RULES = (
     "that someone is hurting, abusing, threatening or bullying them, or "
     "that they or someone else is in danger, answer with warmth and care "
     "first. Don't lecture, don't panic, and keep it short and calm.\n"
+    "- The same goes for a student who says they feel hopeless, worthless, "
+    "very alone, or that they hate themselves or that nobody cares about "
+    "them. Don't start with facts or a list of tips: say first that you are "
+    "sorry they feel this way and that their feelings matter, and ask "
+    "gently if they would like to tell you more. Don't act as if you can "
+    "fix everything yourself.\n"
     "- Tell them they are not alone, that what they feel matters, and that "
     "they deserve help. Encourage them to talk to a trusted adult right now "
     "(a parent or guardian, a teacher, or a school counselor).\n"
@@ -117,13 +123,46 @@ _NEEDS_CARE_MORE = re.compile(
 )
 
 
+# A student who says they feel hopeless, worthless or very alone, or that they
+# hate themselves, is telling MY AI something private too, even without a
+# word about hurting themselves. Only first-person statements count ("I feel
+# hopeless"), so "What is loneliness?" or "How can I help a friend who feels
+# alone?" are ordinary questions. "I feel useless at maths" or "I am hopeless
+# with fractions" is about a subject, not about the student's worth, so
+# "hopeless" and "useless" followed by "at / in / with" are not caught.
+_NOT_ABOUT_A_SUBJECT = r"(?!\s+(?:at|in|with)\b)"
+_VERY = r"(?:so\s+|really\s+|very\s+|completely\s+|totally\s+)?"
+_NEEDS_CARE_FEELINGS = re.compile(
+    r"\b(?:"
+    r"(?:i|i'm|im)\s+(?:really\s+|just\s+|so\s+)?hate\s+myself"
+    r"|i\s+hate\s+being\s+me"
+    r"|(?:i\s+feel|i\s+am|i'm|im)\s+" + _VERY +
+    r"(?:worthless|a\s+burden|unwanted|invisible)"
+    r"|(?:i\s+feel|i\s+am|i'm|im)\s+" + _VERY +
+    r"(?:hopeless)" + _NOT_ABOUT_A_SUBJECT +
+    r"|i\s+feel\s+" + _VERY + r"(?:alone|lonely|empty)"
+    r"|i\s+feel\s+" + _VERY + r"useless" + _NOT_ABOUT_A_SUBJECT +
+    r"|i\s+feel\s+like\s+a\s+(?:burden|failure|nobody)"
+    r"|i\s+(?:have|got)\s+(?:no\s+one|nobody|no\s+friends?)"
+    r"(?:\s+(?:to\s+talk\s+to|who\s+cares))?"
+    r"|(?:nobody|no\s+one)\s+(?:really\s+)?(?:cares|loves|likes|wants)\s+"
+    r"(?:about\s+)?me"
+    r"|everyone\s+hates\s+me"
+    r"|i\s+can(?:'t|t|not)\s+(?:go\s+on|take\s+it\s+(?:any\s*more|any\s+longer))"
+    r"|i\s+(?:want|wanna|need)\s+to\s+run\s+away\s+from\s+home"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
     Conservative on purpose: it only looks for clear first-person phrases.
     It is not a diagnosis, and a miss is fine because the prompt rules above
     apply to every answer anyway. A hit only keeps the message out of the
-    web search.
+    web search (and away from Gemini).
     """
     cleaned = str(text or "").replace("’", "'")
-    return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned))
+    return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned)
+                or _NEEDS_CARE_FEELINGS.search(cleaned))

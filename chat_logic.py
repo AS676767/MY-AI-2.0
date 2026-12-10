@@ -13,6 +13,7 @@ from collections import OrderedDict
 from urllib.parse import unquote, urlparse
 
 from approved_sources import APPROVED_SOURCES
+from friendly_errors import is_request_too_large
 from markdown_format import MARKDOWN_RULES
 from math_format import MATH_RULES
 from safety import STUDENT_SAFETY_RULES, neutralize_markers
@@ -32,6 +33,14 @@ MAX_ANSWER_TOKENS = 6000
 REASONING_EFFORT = "medium"
 # If the model still comes back empty, ask once more before giving up.
 EMPTY_ANSWER_RETRIES = 1
+# Groq's free plan refuses a request that is too big for one minute's
+# allowance (HTTP 413, "Request too large"): the words sent PLUS the room kept
+# for the answer count. When that happens the request is sent once more in a
+# smaller form (see shrink_request) instead of showing an error.
+SHRUNK_ANSWER_TOKENS = 2500     # room for the answer in the smaller request
+SHRUNK_BLOCK_CHARS = 4000       # longest source / page / book block kept
+SHRUNK_MESSAGE_CHARS = 2000     # longest chat message kept
+SHRUNK_HISTORY_MESSAGES = 3     # most chat messages kept
 # How "creative" the model's word choice is (0 = most careful, 1 = most
 # varied). This model's built-in setting is 1, which makes it more likely to
 # make facts up; a low value keeps it to what it actually knows. Used for
@@ -328,7 +337,50 @@ _SMALL_TALK = {
     "who are you", "what are you", "what is your name",
     "what's your name", "whats your name", "what can you do",
     "what do you do", "help", "help me",
+    # Short pleasantries that usually come with, or right after, the ones above.
+    "good job", "nice one", "good one", "well done", "nice work", "great job",
+    "perfect", "excellent", "amazing", "wonderful", "fantastic", "brilliant",
+    "alright", "oh", "ah", "aha", "hmm", "right",
+    "that helps", "that helped", "that was helpful", "makes sense",
+    "i understand", "understood", "i appreciate it", "appreciate it",
+    "no problem", "you're welcome", "youre welcome", "you too",
+    # ("a" is dropped as filler before matching, so it is not written here.)
+    "have nice day", "have good day", "have great day",
+    "take care", "later", "talk later", "talk to you later",
+    "no thanks", "no thank you", "never mind", "nevermind", "thats all",
+    "that's all", "bye for now", "see you tomorrow", "see you soon",
+    "see you next time", "good bye", "have fun",
 }
+
+# "Thanks for the help" / "thank you for helping me" / "thanks for your
+# answer": a thank-you followed by the usual reasons for it. Only words from
+# this short list may follow "for", so "thanks for the recipe for pancakes"
+# (which has real words in it) is still treated as a real message.
+_THANKS_FOR = re.compile(
+    r"\b(thanks|thank you|thx|ty)\s+(?:so much\s+|a lot\s+)?for\s+"
+    r"(?:(?:the|your|all|all the|all your|that|this|my|you|me|it|everything|"
+    r"helping|help|helpful|explaining|explanation|explanations|answer|"
+    r"answers|answering|info|information|advice|quick|fast|great|good|nice|"
+    r"clear|simple|time|today|"
+    r"and)\b\s*)+"
+)
+
+
+def _is_run_of_small_talk(words):
+    """Can `words` be split into phrases that are all in _SMALL_TALK?
+
+    "ok thanks", "lol thanks", "bye bye" and "good job thank you" are two or
+    more pleasantries in a row. Every part has to be a known pleasantry, so
+    one real word ("ok thanks, what is a noun") makes the whole message a
+    real question.
+    """
+    reachable = [True] + [False] * len(words)   # reachable[i]: words[:i] fit
+    for end in range(1, len(words) + 1):
+        for start in range(max(0, end - 4), end):   # the longest phrase: 4 words
+            if reachable[start] and " ".join(words[start:end]) in _SMALL_TALK:
+                reachable[end] = True
+                break
+    return reachable[len(words)]
 
 
 def is_small_talk(question):
@@ -336,17 +388,59 @@ def is_small_talk(question):
 
     Deliberately strict: the WHOLE message has to be small talk, so "thanks,
     but why is the sky blue?" is still a real question and is searched.
+    Several pleasantries in a row ("ok thanks", "good job, bye!") count too.
     A message with nothing to search for at all (empty, or only emoji) counts
-    too.
+    as well.
     """
-    text = str(question or "").lower().replace("’", "'")
+    text = str(question or "").lower().replace("\u2019", "'")
     words = re.findall(r"[a-z0-9']+", text)
     if len(words) > 8:
         return False
+    # "thanks for the help" is just "thanks" (see _THANKS_FOR).
+    words = _THANKS_FOR.sub(r"\1 ", " ".join(words)).split()
     if not words:
         return True
     kept = [word for word in words if word not in _SMALL_TALK_FILLER]
-    return not kept or " ".join(kept) in _SMALL_TALK
+    return not kept or _is_run_of_small_talk(kept)
+
+
+def stays_in_plain_chat(question, small_talk_too=True):
+    """True when a message should be answered by the ordinary chat (Groq),
+    even though a book or a picture is loaded.
+
+    A book or picture is sent to Gemini in full with every question (a book can
+    be about 200,000 tokens, which is most of the free per-minute allowance), so
+    "thanks!" or "ok" must not use that up. And a student who tells MY AI that
+    someone is hurting them is saying something private: it is answered kindly
+    by Groq and never goes to the free version of Gemini, where Google may use
+    what is sent to improve its products. `small_talk_too=False` is for a
+    picture that has not been looked at yet (a first question such as "hi"
+    still has to see the picture).
+    """
+    if needs_extra_care(question):
+        return True
+    return bool(small_talk_too and is_small_talk(question))
+
+
+def without_private_messages(messages):
+    """The chat without any message in which a student said something serious,
+    and without MY AI's reply to it, for services that must not receive it
+    (see `stays_in_plain_chat`). Everything else is kept in order."""
+    kept = []
+    skip_reply = False
+    for message in messages or []:
+        if not isinstance(message, dict):
+            continue
+        role = message.get("role")
+        if role == "user" and needs_extra_care(str(message.get("content", ""))):
+            skip_reply = True
+            continue
+        if role == "assistant" and skip_reply:
+            skip_reply = False
+            continue
+        skip_reply = False
+        kept.append(message)
+    return kept
 
 
 _search_cache = OrderedDict()   # key -> (time saved, Tavily result)
@@ -575,6 +669,50 @@ def _stream_once(client, api_messages, model, max_tokens,
             yield piece
 
 
+_MARKED_BLOCK = re.compile(r"<<<([A-Z][A-Z ]*)\n(.*?)\n\1>>>", re.DOTALL)
+
+
+def _clip_marked_blocks(text, limit):
+    """Cut every <<<NAME ... NAME>>> block (sources, a page, a book passage)
+    in `text` to `limit` characters, keeping its markers."""
+    def shorten(match):
+        name, body = match.group(1), match.group(2)
+        return f"<<<{name}\n{_clip(body, limit)}\n{name}>>>"
+    return _MARKED_BLOCK.sub(shorten, text)
+
+
+def shrink_request(api_messages):
+    """A smaller version of a request that Groq said was too big.
+
+    The system message keeps its rules, but each block of source, page or book
+    text in it is cut short. Only the last few chat messages are kept (the
+    newest one, the question, always), each cut short, starting with a
+    student message.
+    """
+    system = []
+    chat = []
+    for message in api_messages:
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") == "system":
+            system.append({
+                "role": "system",
+                "content": _clip_marked_blocks(
+                    str(message.get("content", "")), SHRUNK_BLOCK_CHARS),
+            })
+        else:
+            chat.append(message)
+    kept = []
+    for message in chat[-SHRUNK_HISTORY_MESSAGES:]:
+        content = str(message.get("content", ""))
+        if len(content) > SHRUNK_MESSAGE_CHARS:
+            content = content[-SHRUNK_MESSAGE_CHARS:]
+        kept.append({**message, "content": content})
+    while len(kept) > 1 and kept[0].get("role") != "user":
+        kept.pop(0)
+    return system + kept
+
+
 def stream_answer(client, api_messages, model=CHAT_MODEL,
                   max_tokens=MAX_ANSWER_TOKENS,
                   retries=EMPTY_ANSWER_RETRIES,
@@ -585,17 +723,35 @@ def stream_answer(client, api_messages, model=CHAT_MODEL,
     When that happens (nothing at all was yielded) the request is repeated
     up to `retries` more times, so the student rarely sees an empty reply.
     Once any text has been shown, the answer is never restarted.
+
+    If Groq says the request is too big ("Request too large", common on the
+    free plan) before anything was written, it is sent once more in a smaller
+    form (shorter sources and chat, a smaller answer limit).
     """
-    for attempt in range(retries + 1):
+    messages, tokens = api_messages, max_tokens
+    shrunk = False
+    attempt = 0
+    while attempt <= retries:
         got_text = False
-        for piece in _stream_once(client, api_messages, model, max_tokens,
-                                  temperature):
-            got_text = True
-            yield piece
+        try:
+            for piece in _stream_once(client, messages, model, tokens,
+                                      temperature):
+                got_text = True
+                yield piece
+        except Exception as error:
+            if got_text or shrunk or not is_request_too_large(error):
+                raise
+            logger.warning("Request too large for the model; trying a "
+                           "smaller one: %s", error)
+            shrunk = True
+            messages = shrink_request(api_messages)
+            tokens = min(max_tokens, SHRUNK_ANSWER_TOKENS)
+            continue
         if got_text:
             return
         logger.warning("Empty answer from the model (attempt %d of %d)",
                        attempt + 1, retries + 1)
+        attempt += 1
 
 
 def build_source_context(matches):

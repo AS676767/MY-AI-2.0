@@ -12,6 +12,7 @@ from chat_logic import (
     build_system_message,
     is_about_shared_page,
     search_approved_with_images,
+    stays_in_plain_chat,
     stream_answer,
     trim_history,
 )
@@ -492,8 +493,16 @@ if prompt:
     user_message = {"role": "user", "content": prompt}
     if pending_title:
         user_message["title"] = pending_title
+    # "Thanks!" or a private message ("someone is bullying me") is answered by
+    # the normal chat (Groq), not by sending the whole book or picture to
+    # Gemini: that wastes the free allowance, and Google may use what the free
+    # version receives. A picture that has not been looked at yet still gets
+    # its first question, whatever it says.
+    plain_chat_only = not extract_urls(prompt) and stays_in_plain_chat(
+        prompt, small_talk_too=not (
+            active_picture and not active_picture.get("shown")))
     # The picture is shown once, with the first question about it.
-    if (active_picture and not extract_urls(prompt)
+    if (active_picture and not extract_urls(prompt) and not plain_chat_only
             and not active_picture.get("shown")):
         user_message["image"] = active_picture["data"]
         active_picture["shown"] = True
@@ -563,7 +572,7 @@ if prompt:
             elif active_book and st.session_state.pop("book_intro_pending", False):
                 book_intro = book_found_intro(active_book)
 
-            if active_book and not links:
+            if active_book and not links and not plain_chat_only:
                 # A book is loaded: answer from it (Gemini, else Groq).
                 history = trim_history(st.session_state.messages[:-1])
                 pieces = stream_book_answer(
@@ -580,7 +589,7 @@ if prompt:
                         {"role": "assistant", "content": answer})
                 st.stop()
 
-            if active_picture and not links:
+            if active_picture and not links and not plain_chat_only:
                 # A picture is loaded: answer about it (Gemini, else Groq).
                 history = trim_history(st.session_state.messages[:-1])
                 answer = st.write_stream(stream_with_math_delimiters(
