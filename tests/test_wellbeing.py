@@ -266,3 +266,57 @@ def test_rules_mention_teasing_and_being_left_out():
 def test_a_teased_or_lonely_student_is_kept_out_of_search_and_gemini():
     for text in ["I'm lonely", "kids keep making fun of me"]:
         assert chat_logic.stays_in_plain_chat(text)
+
+
+@pytest.mark.parametrize("text", [
+    "my dog died",
+    "My dog Max died yesterday",
+    "my pet fish Bubbles died",
+    "my grandma passed away",
+    "my grandpa just passed away last week",
+    "my hamster is dead",
+    "our dog was put down",
+    "someone in my family died",
+    "I lost my grandpa",
+    "my parents are getting divorced",
+    "my mom and dad are splitting up",
+    "my parents got divorced",
+    "my parents keep fighting and I'm scared",
+    "my parents are fighting",
+    "I'm really scared",
+    "I'm so sad",
+    "I am very sad because my cat died",
+    "I feel so stressed out.",
+])
+def test_grief_and_family_upset_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "how do dogs die of old age?",
+    "what is divorce?",
+    "what is grief?",
+    "why did Romeo's friend die?",
+    "My teacher said the king died in 1066",
+    "My friend wrote that Romeo died",
+    "the pet shop's dog died in the story",
+    "I'm scared of the dark side of the moon essay",
+    "I'm so stressed about my test",
+    "I am sad about the ending of the book",
+    "I feel sad when reading Charlotte's Web, why does she die?",
+    "I'm upset with this math problem",
+    "my mom is fighting for a promotion, what does that mean?",
+    "how do I train my dog",
+])
+def test_school_questions_about_death_and_divorce_are_still_searched(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_mention_grief_and_family_upset():
+    assert "died" in WELLBEING_RULES
+    assert "splitting up" in WELLBEING_RULES
+
+
+def test_a_grieving_student_is_kept_out_of_search_and_gemini():
+    for text in ["my dog died", "my parents are getting divorced"]:
+        assert chat_logic.stays_in_plain_chat(text)
