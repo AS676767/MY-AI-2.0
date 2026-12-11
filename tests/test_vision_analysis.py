@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 import vision_analysis as va
-from gemini_client import BUSY_MESSAGE, GeminiBusy, GeminiUnavailable
+from gemini_client import BUSY_MESSAGE, DAILY_MESSAGE, GeminiBusy, GeminiUnavailable
 from safety import OK, UNCHECKED, UNSUITABLE
 from tests.test_app_fallback import fake_chunk
 
@@ -223,6 +223,14 @@ def test_busy_message_when_gemini_busy_and_groq_fails_too():
     with patch.object(va, "stream_gemini", side_effect=GeminiBusy()):
         out = text_of(va.stream_picture_answer(state(), "What?", [], MagicMock(), groq))
     assert out == BUSY_MESSAGE
+
+
+def test_daily_limit_message_when_gemini_is_used_up_and_groq_fails_too():
+    groq = MagicMock()
+    groq.chat.completions.create.side_effect = RuntimeError("down")
+    with patch.object(va, "stream_gemini", side_effect=GeminiBusy(daily=True)):
+        out = text_of(va.stream_picture_answer(state(), "What?", [], MagicMock(), groq))
+    assert out == DAILY_MESSAGE
 
 
 def test_friendly_message_when_everything_fails_and_never_raises():
