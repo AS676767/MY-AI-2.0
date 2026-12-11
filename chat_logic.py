@@ -4,6 +4,7 @@ This file has no Streamlit code, so it can be tested on its own.
 """
 
 import datetime
+import itertools
 import logging
 import posixpath
 import re
@@ -323,7 +324,7 @@ def build_search_query(question, history=None):
 # can pull random pages into a friendly "hi".
 _SMALL_TALK_FILLER = {
     "my", "ai", "there", "so", "much", "a", "lot", "very", "again", "really",
-    "please", "everyone", "friend", "buddy", "pal", "today",
+    "please", "everyone", "friend", "buddy", "pal", "today", "guys",
 }
 _SMALL_TALK = {
     "hi", "hello", "hey", "hiya", "howdy", "yo", "greetings",
@@ -373,6 +374,8 @@ _SMALL_TALK = {
     "what should i call you", "can you help", "can you help me",
     "could you help me", "will you help me", "i need help",
     "i need your help", "need help",
+    # Chat shorthand and a few more greetings and laughs.
+    "gm", "gn", "hola", "heya", "hehe", "lmao",
 }
 
 # "Thanks for the help" / "thank you for helping me" / "thanks for your
@@ -387,6 +390,43 @@ _THANKS_FOR = re.compile(
     r"clear|simple|time|today|"
     r"and)\b\s*)+"
 )
+
+
+# Students stretch words in chat: "hiii", "heyyy", "thankss", "byeee", "okk",
+# "helloooo", "hahaha". A stretched word is only treated as its normal
+# spelling when that spelling is one of the small-talk words above, so a real
+# question word is never changed into something else.
+_SMALL_TALK_WORDS = frozenset(
+    word for phrase in _SMALL_TALK for word in phrase.split()
+) | frozenset(_SMALL_TALK_FILLER)
+_REPEATED_LETTERS = re.compile(r"([a-z])\1+")
+_LAUGH = re.compile(r"(?:ha){2,}h?|(?:he){2,}h?")
+
+
+def _unstretch(word):
+    """"hiii" -> "hi", "thankss" -> "thanks", "hahaha" -> "haha".
+
+    Returns the word unchanged unless it is stretched AND the normal spelling
+    is a known small-talk word.
+    """
+    if word in _SMALL_TALK_WORDS or len(word) > 20:
+        return word
+    if _LAUGH.fullmatch(word):
+        return "haha" if word.startswith("ha") else "hehe"
+    runs = list(_REPEATED_LETTERS.finditer(word))
+    if not runs or len(runs) > 4:
+        return word
+    # Each stretched run of letters may have been meant as one letter or two
+    # ("hello" has "ll"), so try both for every run.
+    for lengths in itertools.product((1, 2), repeat=len(runs)):
+        candidate, last = [], 0
+        for run, length in zip(runs, lengths):
+            candidate.append(word[last:run.start()] + run.group(1) * length)
+            last = run.end()
+        candidate = "".join(candidate) + word[last:]
+        if candidate in _SMALL_TALK_WORDS:
+            return candidate
+    return word
 
 
 def _is_run_of_small_talk(words):
@@ -416,7 +456,7 @@ def is_small_talk(question):
     as well.
     """
     text = str(question or "").lower().replace("\u2019", "'")
-    words = re.findall(r"[a-z0-9']+", text)
+    words = [_unstretch(word) for word in re.findall(r"[a-z0-9']+", text)]
     if len(words) > 8:
         return False
     # "thanks for the help" is just "thanks" (see _THANKS_FOR).
