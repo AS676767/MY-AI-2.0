@@ -240,7 +240,9 @@ def test_friendly_message_when_everything_fails_and_never_raises():
     assert out == va.FAILED_MESSAGE
 
 
-def test_second_groq_vision_model_is_tried_if_the_first_is_missing():
+def test_second_groq_vision_model_is_tried_if_the_first_is_missing(monkeypatch):
+    # (Today only one Groq vision model is listed, so give the code two.)
+    monkeypatch.setattr(va, "GROQ_VISION_MODELS", ["model-one", "model-two"])
     groq = MagicMock()
     calls = []
 
@@ -253,4 +255,16 @@ def test_second_groq_vision_model_is_tried_if_the_first_is_missing():
     groq.chat.completions.create.side_effect = create
     out = text_of(va.stream_picture_answer(state(), "What?", [], None, groq))
     assert out == "From model two."
-    assert calls == va.GROQ_VISION_MODELS[:2]
+    assert calls == ["model-one", "model-two"]
+
+
+def test_no_shut_down_groq_model_is_in_the_vision_list():
+    # Groq shut meta-llama/llama-4-scout-17b-16e-instruct down on 2026-07-17;
+    # keeping it only wasted one failed request before every fallback.
+    from ai_config import GROQ_VISION_MODELS, RETIRED_GROQ_MODELS
+    assert GROQ_VISION_MODELS, "the Groq picture fallback needs at least one model"
+    assert not set(GROQ_VISION_MODELS) & RETIRED_GROQ_MODELS
+    assert va.GROQ_VISION_MODELS == GROQ_VISION_MODELS
+    import chat_logic, safety
+    assert chat_logic.CHAT_MODEL not in RETIRED_GROQ_MODELS
+    assert safety.CLASSIFIER_MODEL not in RETIRED_GROQ_MODELS
