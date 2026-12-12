@@ -255,9 +255,9 @@ def stream_book_answer(book, question, history, gemini_client, groq_client):
             if book.get("truncated"):
                 yield f"\n\n{TRUNCATED_NOTE}"
             return
-        except GeminiBusy:
+        except GeminiBusy as busy:
             if not started:
-                yield BUSY_MESSAGE
+                yield busy.message
             return
         except GeminiUnavailable as error:
             if started:

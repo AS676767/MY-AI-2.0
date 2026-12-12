@@ -311,7 +311,7 @@ def stream_picture_answer(picture, question, history, gemini_client, groq_client
     """
     question = (question or "").strip() or DEFAULT_QUESTION
     started = False
-    busy = False
+    busy = None         # the GeminiBusy error, if Gemini was out of requests
 
     if gemini_client is not None:
         try:
@@ -323,8 +323,8 @@ def stream_picture_answer(picture, question, history, gemini_client, groq_client
                 started = True
                 yield piece
             return
-        except GeminiBusy:
-            busy = True
+        except GeminiBusy as error:
+            busy = error
             if started:
                 return
         except GeminiUnavailable as error:
@@ -344,7 +344,7 @@ def stream_picture_answer(picture, question, history, gemini_client, groq_client
     except Exception as error:
         logger.warning("Groq picture answer failed: %s", error)
         if not started:
-            yield BUSY_MESSAGE if busy else FAILED_MESSAGE
+            yield busy.message if busy is not None else FAILED_MESSAGE
         return
     if started and gemini_client is not None:
         yield f"\n\n{FALLBACK_NOTE}"

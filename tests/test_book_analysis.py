@@ -9,7 +9,7 @@ from book_analysis import (
     stream_book_answer,
 )
 from book_reader import book_from_text
-from gemini_client import GeminiBusy, GeminiUnavailable
+from gemini_client import DAILY_MESSAGE, GeminiBusy, GeminiUnavailable
 
 
 def fake_embedder(texts):
@@ -77,6 +77,17 @@ def test_busy_gemini_gives_the_friendly_message_not_groq():
     with patch("book_analysis.stream_gemini", side_effect=busy):
         out = run(make_book(), "Summarize", MagicMock(), groq)
     assert out == BUSY_MESSAGE and "minute" in out
+    groq.chat.completions.create.assert_not_called()
+
+
+def test_daily_limit_says_used_up_for_today_not_try_in_a_minute():
+    groq = fake_groq()
+    def busy(*a, **k):
+        raise GeminiBusy(daily=True)
+        yield
+    with patch("book_analysis.stream_gemini", side_effect=busy):
+        out = run(make_book(), "Summarize", MagicMock(), groq)
+    assert out == DAILY_MESSAGE and "today" in out
     groq.chat.completions.create.assert_not_called()
 
 

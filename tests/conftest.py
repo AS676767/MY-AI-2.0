@@ -14,3 +14,12 @@ def _forget_remembered_searches():
     chat_logic.clear_search_cache()
     yield
     chat_logic.clear_search_cache()
+
+
+@pytest.fixture(autouse=True)
+def _forget_gemini_pauses():
+    """Each test starts with every Gemini model free to be asked."""
+    import gemini_client
+    gemini_client.reset_pauses()
+    yield
+    gemini_client.reset_pauses()
