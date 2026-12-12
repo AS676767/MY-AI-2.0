@@ -28,6 +28,13 @@ WELLBEING_RULES = (
     "sorry they feel this way and that their feelings matter, and ask "
     "gently if they would like to tell you more. Don't act as if you can "
     "fix everything yourself.\n"
+    "- The same goes for a student who says someone in their family or a pet "
+    "died, that their parents are splitting up or keep fighting, or that "
+    "they feel very sad, scared or stressed. Say first that you are sorry, "
+    "that it is okay to feel this way, and that it is not their fault; ask "
+    "gently if they would like to talk about it, and keep it short and "
+    "kind. Don't give facts about death, divorce or law unless they ask "
+    "for them.\n"
     "- Tell them they are not alone, that what they feel matters, and that "
     "they deserve help. Encourage them to talk to a trusted adult right now "
     "(a parent or guardian, a teacher, or a school counselor).\n"
@@ -176,6 +183,60 @@ _NEEDS_CARE_FEELINGS = re.compile(
 )
 
 
+# Grief and upset at home are private too: "my dog died", "my grandma passed
+# away", "my parents are getting divorced", "I'm so sad". Only first-person
+# statements count, so school questions ("how do dogs die of old age?", "what
+# is divorce?", "why did Romeo's friend die?") are searched as usual. Feeling
+# words followed by "of / about / at / with / for / to" ("I'm scared of the
+# dark side of the moon essay") are about a subject, so they are not caught.
+_MY_LOSS = (
+    r"(?:my|our)\s+(?:\w+\s+)?(?:pet|dog|puppy|cat|kitten|hamster|rabbit|bunny|"
+    r"fish|bird|horse|guinea\s+pig|grandma|grandpa|grandmother|grandfather|"
+    r"nana|nanna|granny|gran|mom|mum|dad|mother|father|stepdad|stepmom|"
+    r"brother|sister|uncle|aunt|auntie|cousin|best\s+friend|friend|baby\s+brother|"
+    r"baby\s+sister)"
+)
+_PASSED = (
+    r"(?:\w+\s+){0,2}?(?:(?:just\s+|recently\s+|suddenly\s+)?died|"
+    r"(?:just\s+|recently\s+)?passed\s+away|has\s+died|had\s+died|"
+    r"is\s+dead|was\s+killed|is\s+dying|is\s+going\s+to\s+die|"
+    r"was\s+put\s+(?:down|to\s+sleep)|got\s+put\s+(?:down|to\s+sleep)|"
+    r"got\s+run\s+over|went\s+missing|ran\s+away)"
+)
+_MY_PARENTS = (
+    r"(?:my|our)\s+(?:parents|mom\s+and\s+dad|mum\s+and\s+dad|"
+    r"mom\s+and\s+mom|dad\s+and\s+dad|mom\s+and\s+stepdad|"
+    r"mother\s+and\s+father)"
+)
+_MY_PARENT_OR_PARENTS = (
+    r"(?:my|our)\s+(?:parents|mom|mum|dad|mother|father|stepdad|stepmom|"
+    r"mom\s+and\s+dad|mum\s+and\s+dad)"
+)
+_NOT_ABOUT_A_THING = r"(?!\s+(?:of|about|at|in|with|for|to|that|when|if)\b)"
+_NEEDS_CARE_FAMILY = re.compile(
+    r"\b(?:"
+    + _MY_LOSS + r"\s+" + _PASSED
+    + r"|someone\s+in\s+my\s+family\s+(?:just\s+)?(?:died|passed\s+away)"
+    r"|(?:i\s+)?lost\s+(?:my|our)\s+(?:\w+\s+)?(?:pet|dog|cat|grandma|grandpa|"
+    r"grandmother|grandfather|mom|mum|dad|mother|father|brother|sister)\b"
+    r"|" + _MY_PARENTS + r"\s+(?:\w+\s+)?(?:are|were|got|keep|keeps)?\s*(?:\w+\s+)?"
+    r"(?:getting\s+(?:a\s+)?divorce[d]?|(?:got|are|were)\s+divorced|"
+    r"(?:are\s+)?divorcing|splitting\s+up|separating|breaking\s+up|"
+    r"separated)"
+    r"|" + _MY_PARENT_OR_PARENTS + r"\s+(?:and\s+(?:my\s+)?\w+\s+)?"
+    r"(?:(?:keep|keeps|are|is|were|always|kept)\s+(?:\w+\s+)?)"
+    r"(?:fighting|arguing|yelling\s+at\s+each\s+other|screaming\s+at\s+each\s+other)(?!\s+for\b)"
+    r"|(?:i\s+feel|i\s+am|i'm|im)\s+"
+    r"(?:so\s+|really\s+|very\s+|extremely\s+|super\s+)?"
+    r"(?:sad|scared|stressed(?:\s+out)?|upset|anxious|afraid|heartbroken)"
+    + _NOT_ABOUT_A_THING
+    + r"(?=\s*(?:[.!?,;]|$|and\b|because\b|but\b|since\b|right\s+now|"
+    r"today|all\s+the\s+time|lately))"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
@@ -186,4 +247,5 @@ def needs_extra_care(text):
     """
     cleaned = str(text or "").replace("’", "'")
     return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned)
-                or _NEEDS_CARE_FEELINGS.search(cleaned))
+                or _NEEDS_CARE_FEELINGS.search(cleaned)
+                or _NEEDS_CARE_FAMILY.search(cleaned))
