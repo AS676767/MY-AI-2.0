@@ -323,7 +323,7 @@ def build_search_query(question, history=None):
 # can pull random pages into a friendly "hi".
 _SMALL_TALK_FILLER = {
     "my", "ai", "there", "so", "much", "a", "lot", "very", "again", "really",
-    "please", "everyone", "friend", "buddy", "pal",
+    "please", "everyone", "friend", "buddy", "pal", "today",
 }
 _SMALL_TALK = {
     "hi", "hello", "hey", "hiya", "howdy", "yo", "greetings",
@@ -350,6 +350,29 @@ _SMALL_TALK = {
     "no thanks", "no thank you", "never mind", "nevermind", "thats all",
     "that's all", "bye for now", "see you tomorrow", "see you soon",
     "see you next time", "good bye", "have fun",
+    # More ways to say hello and to ask how MY AI is ("today" is dropped as
+    # filler, so "how are you today?" is "how are you").
+    "how's it going", "how is your day", "how's your day", "hows your day",
+    "how is your day going", "how's your day going", "how are u", "how r u",
+    "hru", "how do you do", "what is up", "wassup", "wazzup", "whats good",
+    "nice to meet you", "pleased to meet you", "good to see you",
+    "nice to see you",
+    # Short answers to "how are you?" ("much" is dropped as filler, so "not
+    # much" is "not" and "nothing much" is "nothing"), and a thank-you in
+    # text-message style ("a" is dropped, so "thanks a bunch" is "thanks bunch").
+    "fine", "good", "i'm fine", "i'm good", "i'm great", "i'm okay", "i'm ok",
+    "im fine", "im good", "im great", "im okay", "im ok",
+    "not", "nothing", "me too", "same", "thank u", "thanks bunch", "tysm",
+    "thank you bunch",
+    # Questions about MY AI itself and a bare request for help. "a", "ai" and
+    # "there" are dropped as filler, so "are you there?" is "are you", "are you
+    # an AI?" is "are you an" and "do you have a name?" is "do you have name".
+    # A real question still has real words, so it is still searched.
+    "are you", "are you robot", "are you bot", "are you human",
+    "are you real", "are you an", "do you have name", "how old are you",
+    "what should i call you", "can you help", "can you help me",
+    "could you help me", "will you help me", "i need help",
+    "i need your help", "need help",
 }
 
 # "Thanks for the help" / "thank you for helping me" / "thanks for your
@@ -376,7 +399,7 @@ def _is_run_of_small_talk(words):
     """
     reachable = [True] + [False] * len(words)   # reachable[i]: words[:i] fit
     for end in range(1, len(words) + 1):
-        for start in range(max(0, end - 4), end):   # the longest phrase: 4 words
+        for start in range(max(0, end - 5), end):   # the longest phrase: 5 words
             if reachable[start] and " ".join(words[start:end]) in _SMALL_TALK:
                 reachable[end] = True
                 break

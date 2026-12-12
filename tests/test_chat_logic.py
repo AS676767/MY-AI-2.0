@@ -629,6 +629,31 @@ def test_thanks_for_the_help_is_small_talk(message):
 
 
 @pytest.mark.parametrize("message", [
+    "How are you today?", "how's it going?", "How's it going today",
+    "how are you doing today?", "Hi! How's your day going?", "how is your day",
+    "what is up", "wassup", "hru", "how are u", "Nice to meet you",
+    "hi there, how are you doing today", "good to see you", "I'm fine",
+    "i'm good, thanks", "not much", "thank u", "tysm", "thanks a bunch",
+    "are you there?", "are you an AI?", "are you a robot", "Do you have a name?",
+    "can you help me?", "I need help", "hello, can you help me", "fine", "same",
+])
+def test_more_greetings_and_helper_questions_are_small_talk(message):
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
+    "fine arts in the Renaissance", "good manners in Japan", "same shape formula",
+    "can you help me with fractions?", "I need help with my essay on whales",
+    "are you an expert on dinosaurs", "how are you supposed to add fractions",
+    "nice to meet you in French", "how old are you supposed to be to vote",
+    "what is up quark", "not much of a difference between 0.5 and 1/2",
+    "how is your day structured", "me too, what is a noun",
+])
+def test_greeting_words_inside_a_real_question_are_still_searched(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
     "thanks for the recipe for pancakes", "thanks for the help, what is a noun",
     "thanks for the time zone", "thanks for the help with fractions",
     "thank you for", "what is the answer for the help desk",
