@@ -674,6 +674,35 @@ def test_a_pleasantry_with_a_real_word_is_still_a_question(message):
 
 
 @pytest.mark.parametrize("message", [
+    "hiii", "heyyy", "Heyyyy!!", "helloooo", "hellooo!", "thankss", "thanksss!",
+    "thank youuu", "thank uuu", "tysmmm", "byeee", "okk", "okkk", "wowww",
+    "coooool", "hahaha", "hahahaha", "hehe", "lmao", "gm", "gn", "hola",
+    "hiii thankss", "goood morningg", "hi guys", "hiii guysss",
+])
+def test_stretched_out_greetings_and_chat_shorthand_are_small_talk(message):
+    assert is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
+    "hiii what is a noun", "hellooo can you explain gravity",
+    "sooo what is 2+2", "riiight triangle", "goood manners in Japan",
+    "helppp me with fractions", "fiiine arts", "hmmmm what is gravity",
+    "cooool science facts", "mississippi river", "guys and dolls plot",
+    "yessss", "whyyy",
+])
+def test_a_stretched_word_next_to_a_real_question_is_still_searched(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", ["hiii", "heyyy", "thankss", "byeee"])
+def test_stretched_small_talk_does_not_use_a_search(message):
+    tavily = MagicMock()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
     "why is the sky blue?", "thanks, but why is the sky blue?",
     "hi, what is photosynthesis?", "What is 2 + 2?", "who are the Beatles?",
     "who was Marie Curie", "what can you do with fractions?",
