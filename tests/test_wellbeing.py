@@ -221,3 +221,48 @@ def test_a_follow_up_to_a_school_question_is_still_searched_in_context():
     chat_logic.search_approved_websites(spy(), "why do they do it?",
                                         history=history)
     assert spy.queries == ["What is bullying? why do they do it?"]
+
+
+@pytest.mark.parametrize("text", [
+    "my friend is being mean to me",
+    "They are being so mean to me",
+    "kids at school keep making fun of me",
+    "someone is teasing me",
+    "they keep teasing me every day",
+    "the girls laughed at me",
+    "my classmates left me out",
+    "he calls me names",
+    "my brother made fun of me",
+    "my friends ignore me",
+    "I'm lonely",
+    "I am so lonely",
+    "im really alone",
+    "nobody talks to me at school",
+    "nobody wants to play with me",
+])
+def test_teasing_being_left_out_and_loneliness_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "my mom is calling me for dinner",
+    "The teacher is calling me up to the board",
+    "What is teasing?",
+    "Why is Piggy teased in Lord of the Flies?",
+    "he ignored the bell",
+    "I'm alone in the house, how do I cook pasta?",
+    "my friend is being mean to the dog",
+    "nobody talks to me about it",
+])
+def test_ordinary_sentences_with_similar_words_are_not_caught_by_the_new_phrases(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_mention_teasing_and_being_left_out():
+    assert "teasing" in WELLBEING_RULES
+    assert "left out" in WELLBEING_RULES
+
+
+def test_a_teased_or_lonely_student_is_kept_out_of_search_and_gemini():
+    for text in ["I'm lonely", "kids keep making fun of me"]:
+        assert chat_logic.stays_in_plain_chat(text)
