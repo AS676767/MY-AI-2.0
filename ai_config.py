@@ -22,11 +22,19 @@ GEMINI_VISION_MODELS = list(GEMINI_MODELS)
 
 # Groq vision models, tried in order, used for pictures when there is no Gemini
 # key or Gemini fails. Check https://console.groq.com/docs/vision for the
-# current list (Groq changes it from time to time).
+# current list (Groq changes it from time to time). Checked December 2026:
+# qwen/qwen3.8-27b is the only generally available Groq vision model.
+# meta-llama/llama-4-scout-17b-16e-instruct was shut down on 2026-07-17, so it
+# was removed (every fallback used to waste a failed request on it first).
 GROQ_VISION_MODELS = [
     "qwen/qwen3.8-27b",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
 ]
+
+# Groq models that Groq has shut down. A test makes sure none of them creeps
+# back into the lists above; add to this list when Groq retires another one.
+RETIRED_GROQ_MODELS = frozenset({
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+})
 
 GEMINI_TIMEOUT_SECONDS = 90
 GEMINI_MAX_OUTPUT_TOKENS = 8000
