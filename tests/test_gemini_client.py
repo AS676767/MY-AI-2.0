@@ -46,7 +46,7 @@ def test_streams_text_from_the_first_model():
     client = client_with([chunk("Hel"), chunk("lo")])
     assert collect(stream_gemini(client, "q", "sys")) == "Hello"
     first = client.models.generate_content_stream.call_args.kwargs
-    assert first["model"] == "gemini-3.5-flash"
+    assert first["model"] == gemini_client.GEMINI_MODELS[0]
 
 
 def test_safety_filters_are_on():
@@ -175,10 +175,11 @@ def test_a_mix_of_daily_and_per_minute_limits_is_not_called_daily():
 
 def test_models_that_ran_out_are_not_asked_again_straight_away():
     err = quota_error(PER_MINUTE)
-    first = client_with(err, err, err)
+    n = len(gemini_client.GEMINI_MODELS)
+    first = client_with(*[err] * n)
     with pytest.raises(GeminiBusy):
         collect(stream_gemini(first, "q", "sys"))
-    assert first.models.generate_content_stream.call_count == 3
+    assert first.models.generate_content_stream.call_count == n
 
     second = client_with()           # would fail the test if it were called
     with pytest.raises(GeminiBusy):
@@ -187,7 +188,7 @@ def test_models_that_ran_out_are_not_asked_again_straight_away():
 
 
 def test_the_daily_message_survives_the_pause():
-    first = client_with(*[quota_error(DAILY)] * 3)
+    first = client_with(*[quota_error(DAILY)] * len(gemini_client.GEMINI_MODELS))
     with pytest.raises(GeminiBusy):
         collect(stream_gemini(first, "q", "sys"))
     with pytest.raises(GeminiBusy) as caught:
@@ -240,3 +241,13 @@ def test_other_errors_never_pause_a_model():
     collect(stream_gemini(again, "q", "sys"))
     assert (again.models.generate_content_stream.call_args.kwargs["model"]
             == gemini_client.GEMINI_MODELS[0])
+
+
+def test_model_list_has_no_retired_or_duplicate_models():
+    import ai_config
+
+    models = ai_config.GEMINI_MODELS
+    assert models, "at least one Gemini model is needed"
+    assert len(models) == len(set(models))
+    assert not set(models) & ai_config.RETIRED_GEMINI_MODELS
+    assert not set(ai_config.GEMINI_VISION_MODELS) & ai_config.RETIRED_GEMINI_MODELS

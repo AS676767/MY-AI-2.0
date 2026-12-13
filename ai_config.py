@@ -11,11 +11,32 @@ https://ai.google.dev/gemini-api/docs/pricing and edit the lists below.
 
 # Tried in order. If one is busy (free-tier limits are per model) or missing,
 # the next one is tried. If all fail, MY AI falls back to Groq.
+# Checked December 2026 against Google's pricing and deprecations pages: all of
+# these are "Free of charge" on the free tier.
+#   - gemini-3.8-flash and gemini-3.6-flash: the current Flash models.
+#   - gemini-3.5-flash-lite and gemini-3.1-flash-lite: lighter, with their own
+#     separate free allowance (3.1-flash-lite is due to shut down on 2027-05-07,
+#     which is why it is last).
+# gemini-3.5-flash was removed because Google now sends it to gemini-3.6-flash
+# (the same free allowance would be asked twice), and gemini-2.5-flash was
+# removed because it is only served to keys that used it before, so a new
+# key can get "not found".
 GEMINI_MODELS = [
-    "gemini-3.5-flash",       # stable, free tier
-    "gemini-3.1-flash-lite",  # stable, free tier, lighter
-    "gemini-2.5-flash",       # stable, free tier
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
 ]
+
+# Gemini models that are retired, only reachable by old keys, or just an
+# alias for another model in the list. A test makes sure none of them creeps
+# back into the lists above; add to this list when Google retires another one.
+RETIRED_GEMINI_MODELS = frozenset({
+    "gemini-3.5-flash",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+})
 
 # Models used to understand pictures (they must accept images). Same family.
 GEMINI_VISION_MODELS = list(GEMINI_MODELS)
