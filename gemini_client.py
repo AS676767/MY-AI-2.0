@@ -140,6 +140,22 @@ def _is_key_error(error):
             or "API_KEY_INVALID" in text or "PERMISSION_DENIED" in text)
 
 
+def _prompt_blocked(chunk):
+    """True when Google refused the request itself (its safety filters).
+
+    The same request is refused by every model, so asking the next model would
+    only use up more of the free allowance.
+    """
+    reason = getattr(getattr(chunk, "prompt_feedback", None),
+                     "block_reason", None)
+    # Only a real value counts (a plain name such as "SAFETY"); "unspecified"
+    # is what Google sends when nothing was blocked.
+    if not isinstance(reason, str):
+        return False
+    reason = str(getattr(reason, "value", reason)).upper()
+    return bool(reason) and not reason.endswith("UNSPECIFIED")
+
+
 def _config(system_instruction, max_output_tokens):
     from google.genai import types
     categories = [
@@ -159,6 +175,10 @@ def _config(system_instruction, max_output_tokens):
             for category in categories
         ],
     )
+
+
+class _PromptBlocked(Exception):
+    """Inside stream_gemini only: Google's filters refused the request."""
 
 
 def stream_gemini(client, contents, system_instruction, models=None,
@@ -184,6 +204,9 @@ def stream_gemini(client, contents, system_instruction, models=None,
             stream = client.models.generate_content_stream(
                 model=model, contents=contents, config=config)
             for chunk in stream:
+                if not started and _prompt_blocked(chunk):
+                    logger.info("Gemini refused the request itself on %s", model)
+                    raise _PromptBlocked()
                 try:
                     piece = chunk.text
                 except Exception:
@@ -194,6 +217,8 @@ def stream_gemini(client, contents, system_instruction, models=None,
             if started:
                 return
             logger.info("Gemini model %s gave an empty reply", model)
+        except _PromptBlocked:
+            raise GeminiUnavailable("Gemini's safety filters refused it.")
         except Exception as error:
             if started:
                 logger.warning("Gemini stream broke on %s: %s", model, error)

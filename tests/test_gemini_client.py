@@ -251,3 +251,31 @@ def test_model_list_has_no_retired_or_duplicate_models():
     assert len(models) == len(set(models))
     assert not set(models) & ai_config.RETIRED_GEMINI_MODELS
     assert not set(ai_config.GEMINI_VISION_MODELS) & ai_config.RETIRED_GEMINI_MODELS
+
+
+def blocked_chunk(reason):
+    c = MagicMock()
+    c.text = None
+    c.prompt_feedback.block_reason = reason
+    return c
+
+
+def test_a_request_blocked_by_google_is_not_sent_to_the_other_models():
+    from google.genai import types
+    client = client_with([blocked_chunk(types.BlockedReason.SAFETY)],
+                         [chunk("never used")])
+    with pytest.raises(GeminiUnavailable):
+        collect(stream_gemini(client, "q", "sys"))
+    assert client.models.generate_content_stream.call_count == 1
+
+
+def test_an_unspecified_block_reason_is_not_a_block():
+    from google.genai import types
+    client = client_with([blocked_chunk(types.BlockedReason.BLOCKED_REASON_UNSPECIFIED),
+                          chunk("fine")])
+    assert collect(stream_gemini(client, "q", "sys")) == "fine"
+
+
+def test_an_empty_reply_still_tries_the_next_model():
+    client = client_with([chunk(None)], [chunk("second")])
+    assert collect(stream_gemini(client, "q", "sys")) == "second"
