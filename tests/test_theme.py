@@ -213,3 +213,19 @@ def test_upload_box_small_print_and_file_chip_follow_the_theme():
         assert contrast(palette["muted"], palette["bubble"]) >= 4.5
         assert contrast(palette["text"], palette["surface"]) >= 4.5
         assert contrast(palette["muted"], palette["surface"]) >= 4.5
+
+
+def test_text_boxes_in_the_plus_menu_have_no_pale_frame_in_dark_mode():
+    """Found by looking at the real page: the paste box and the text fields in
+    the plus menu sat inside a near-white frame in dark mode. Streamlit draws
+    that frame on its "RootElement" boxes, which the theme did not cover."""
+    for palette, mode in ((LIGHT, "light"), (DARK, "dark")):
+        css = build_css(mode)
+        for frame in ("stTextInputRootElement", "stTextAreaRootElement"):
+            selector = f'[data-testid="stPopoverBody"] [data-testid="{frame}"]'
+            assert selector in css
+            # The rule that holds this selector paints the theme's own box
+            # colour and draws no border line.
+            rule = css.split(selector)[1].split("{", 1)[1].split("}", 1)[0]
+            assert palette["bubble"] in rule
+            assert "border: none" in rule

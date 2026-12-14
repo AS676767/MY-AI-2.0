@@ -371,6 +371,8 @@ def build_css(mode):
     [data-testid="stPopoverBody"] textarea,
     [data-testid="stPopoverBody"] [data-baseweb="input"],
     [data-testid="stPopoverBody"] [data-baseweb="textarea"],
+    [data-testid="stPopoverBody"] [data-testid="stTextInputRootElement"],
+    [data-testid="stPopoverBody"] [data-testid="stTextAreaRootElement"],
     [data-testid="stFileUploaderDropzone"] {{
         background-color: {c["bubble"]} !important;
         color: {c["text"]} !important;
