@@ -566,3 +566,40 @@ def test_sessions_do_not_share_cookies():
     first, second = web_reader._new_session(), web_reader._new_session()
     first.cookies.set("sid", "abc")
     assert "sid" not in second.cookies
+
+
+def test_extract_urls_ignores_curly_quotes_and_other_ending_marks():
+    # Phones and word processors turn "..." into curly quotes; they must not
+    # stick to the end of the address (that made the page "unreachable").
+    address = "https://example.com/a"
+    for text in (f"read \u201c{address}\u201d please",
+                 f"it is \u2018{address}\u2019 ok",
+                 f"{address}\u2026 and more",
+                 f"{address}\u2014it is good",
+                 f"\u00ab{address}\u00bb",
+                 f"{address}\u3002\u6b21",
+                 f"{address}\uff0c next"):
+        assert extract_urls(text) == [address], text
+
+
+def test_extract_urls_understands_www_addresses_without_a_scheme():
+    assert extract_urls("summarize www.bbc.co.uk/news/science please") == [
+        "https://www.bbc.co.uk/news/science"]
+    assert extract_urls("Is this true? WWW.Example.com.") == [
+        "https://WWW.Example.com"]
+    # The same page written two ways is listed once, with its https:// form.
+    assert extract_urls("https://www.example.com and www.example.com") == [
+        "https://www.example.com"]
+
+
+def test_extract_urls_does_not_invent_addresses_from_other_text():
+    for text in ("awww.cool.com", "mail me@www.example.com", "go to www. now",
+                 "www.localhost", "see https://x.org/www.example.com",
+                 "just a sentence. No link."):
+        found = extract_urls(text)
+        assert all("www.example.com" not in u or u.startswith("https://x.org")
+                   for u in found), text
+    assert extract_urls("awww.cool.com") == []
+    assert extract_urls("mail me@www.example.com") == []
+    assert extract_urls("go to www. now") == []
+    assert extract_urls("www.localhost") == []

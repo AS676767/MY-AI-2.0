@@ -313,7 +313,7 @@ with st.container(key="plus_menu"):
                     st.rerun()
                 else:
                     st.warning("Please paste a full web address starting with "
-                               "http:// or https://")
+                               "https:// (or www.)")
 
         with book_tab:
             st.caption(
