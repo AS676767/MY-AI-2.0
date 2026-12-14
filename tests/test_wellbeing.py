@@ -320,3 +320,61 @@ def test_rules_mention_grief_and_family_upset():
 def test_a_grieving_student_is_kept_out_of_search_and_gemini():
     for text in ["my dog died", "my parents are getting divorced"]:
         assert chat_logic.stays_in_plain_chat(text)
+
+
+@pytest.mark.parametrize("text", [
+    "my teacher passed away",
+    "my coach died last week",
+    "my classmate died",
+    "my friend is being bullied",
+    "my best friend keeps getting bullied at lunch",
+    "my brother is being picked on at school",
+    "my friend is hurting herself",
+    "my friend said she wants to die",
+    "my uncle is in the hospital",
+    "my mom is in the hospital",
+    "my grandpa is very sick",
+    "my dad has cancer",
+    "my mom lost her job",
+    "my dad got fired",
+    "I failed my test and I feel stupid",
+    "I feel so dumb",
+    "I'm so stupid",
+    "I feel worried",
+    "I'm so nervous.",
+    "I am really overwhelmed and tired",
+    "I feel depressed",
+])
+def test_more_private_worries_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "what is bullying?",
+    "how can I help a friend who is being bullied?",
+    "my mom is a nurse in the hospital",
+    "my mom works at the hospital, what does a nurse do?",
+    "why did the factory worker lose his job in the story?",
+    "my dad got fired up about the game",
+    "I feel stupid for asking this, but what is a fraction?",
+    "I feel stupid at maths, any tips?",
+    "I'm nervous about my test",
+    "I'm worried that I will fail the quiz",
+    "what are the symptoms of cancer?",
+    "my teacher said the war ended in 1945",
+    "my friend wants to learn about volcanoes",
+])
+def test_school_questions_with_similar_words_are_still_searched(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_mention_the_new_private_worries():
+    assert "hospital" in WELLBEING_RULES
+    assert "friend is being bullied" in WELLBEING_RULES
+    assert "feel stupid" in WELLBEING_RULES
+
+
+def test_a_worried_student_is_kept_out_of_search_and_gemini():
+    for text in ["my teacher passed away", "my friend is being bullied",
+                 "my mom lost her job", "I feel stupid"]:
+        assert chat_logic.stays_in_plain_chat(text)

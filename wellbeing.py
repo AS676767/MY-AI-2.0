@@ -28,9 +28,13 @@ WELLBEING_RULES = (
     "sorry they feel this way and that their feelings matter, and ask "
     "gently if they would like to tell you more. Don't act as if you can "
     "fix everything yourself.\n"
-    "- The same goes for a student who says someone in their family or a pet "
-    "died, that their parents are splitting up or keep fighting, or that "
-    "they feel very sad, scared or stressed. Say first that you are sorry, "
+    "- The same goes for a student who says someone in their family, a pet, a "
+    "friend or a teacher died, that their parents are splitting up or keep "
+    "fighting, that a parent or grandparent is in hospital, very ill or lost "
+    "a job, that a friend is being bullied or hurting themselves, that they "
+    "feel stupid, or that they feel very sad, scared, worried or stressed. "
+    "For a friend in trouble, also encourage them to tell a trusted adult. "
+    "Say first that you are sorry, "
     "that it is okay to feel this way, and that it is not their fault; ask "
     "gently if they would like to talk about it, and keep it short and "
     "kind. Don't give facts about death, divorce or law unless they ask "
@@ -194,7 +198,7 @@ _MY_LOSS = (
     r"fish|bird|horse|guinea\s+pig|grandma|grandpa|grandmother|grandfather|"
     r"nana|nanna|granny|gran|mom|mum|dad|mother|father|stepdad|stepmom|"
     r"brother|sister|uncle|aunt|auntie|cousin|best\s+friend|friend|baby\s+brother|"
-    r"baby\s+sister)"
+    r"baby\s+sister|teacher|coach|classmate|neighbou?r|babysitter)"
 )
 _PASSED = (
     r"(?:\w+\s+){0,2}?(?:(?:just\s+|recently\s+|suddenly\s+)?died|"
@@ -228,10 +232,53 @@ _NEEDS_CARE_FAMILY = re.compile(
     r"(?:fighting|arguing|yelling\s+at\s+each\s+other|screaming\s+at\s+each\s+other)(?!\s+for\b)"
     r"|(?:i\s+feel|i\s+am|i'm|im)\s+"
     r"(?:so\s+|really\s+|very\s+|extremely\s+|super\s+)?"
-    r"(?:sad|scared|stressed(?:\s+out)?|upset|anxious|afraid|heartbroken)"
+    r"(?:sad|scared|stressed(?:\s+out)?|upset|anxious|afraid|heartbroken|"
+    r"worried|nervous|overwhelmed|depressed|miserable)"
     + _NOT_ABOUT_A_THING
     + r"(?=\s*(?:[.!?,;]|$|and\b|because\b|but\b|since\b|right\s+now|"
     r"today|all\s+the\s+time|lately))"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+# More private worries: a friend who is being bullied or hurting themselves, a
+# parent or grandparent who is in hospital, very ill or has lost their job, and
+# feeling stupid after a bad mark. Only first-person statements count ("my
+# friend is being bullied", "I feel stupid"), so school questions ("what is
+# bullying?", "why did the factory worker lose his job in the story?") are
+# searched as usual. "I feel stupid for / about / at / in / with ..." is about
+# a thing, not about the student's worth, so it is not caught.
+_CLOSE_TO_ME = (
+    r"(?:my|our)\s+(?:\w+\s+)?(?:friend|best\s+friend|classmate|brother|sister|"
+    r"cousin|buddy)"
+)
+_THEMSELVES = r"(?:himself|herself|themselves|themself)"
+_GROWNUP_AT_HOME = (
+    r"(?:my|our)\s+(?:mom|mum|dad|mother|father|stepdad|stepmom|grandma|"
+    r"grandpa|grandmother|grandfather|nana|granny|brother|sister|uncle|aunt|"
+    r"auntie|parents|mom\s+and\s+dad|mum\s+and\s+dad)"
+)
+_NEEDS_CARE_WORRIES = re.compile(
+    r"\b(?:"
+    + _CLOSE_TO_ME + r"\s+(?:is|was|are|keeps?|gets?)\s+(?:\w+\s+)?"
+    r"(?:being\s+|getting\s+)?(?:(?:cyber\s*)?bullied|abused|beaten\s+up|"
+    r"threatened|harassed|picked\s+on)"
+    r"|" + _CLOSE_TO_ME + r"\s+(?:is\s+|has\s+been\s+|keeps\s+)?"
+    r"(?:hurting|cutting|harming)\s+" + _THEMSELVES
+    + r"|" + _CLOSE_TO_ME + r"\s+(?:said|says|told\s+me)\s+(?:\w+\s+){0,2}?"
+    r"(?:wants?|wanted)\s+to\s+(?:die|kill\s+" + _THEMSELVES
+    + r"|hurt\s+" + _THEMSELVES + r"|end\s+it\s+all)"
+    + r"|" + _GROWNUP_AT_HOME + r"\s+(?:\w+\s+){0,2}?"
+    r"(?:(?:is|are|was|were)\s+(?:\w+\s+)?in\s+(?:the\s+|a\s+)?hospital"
+    r"|(?:is|are)\s+(?:very\s+|really\s+|seriously\s+|badly\s+)(?:sick|ill)"
+    r"|(?:has|have|got)\s+cancer"
+    r"|(?:lost|losing)\s+(?:his|her|their)\s+job"
+    r"|got\s+(?:fired|laid\s+off)(?!\s+(?:up|out|off|from)\b))"
+    r"|i\s+feel\s+(?:so\s+|really\s+|very\s+|totally\s+)?(?:stupid|dumb)"
+    r"(?!\s+(?:at|in|with|for|about|when|if|that)\b)"
+    r"|(?:i\s+am|i'm|im)\s+(?:so\s+|really\s+|very\s+)?(?:stupid|dumb|an\s+idiot)"
+    r"(?=\s*(?:[.!?,;]|$|and\b|because\b|but\b))"
     r")\b",
     re.IGNORECASE,
 )
@@ -248,4 +295,5 @@ def needs_extra_care(text):
     cleaned = str(text or "").replace("’", "'")
     return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned)
                 or _NEEDS_CARE_FEELINGS.search(cleaned)
-                or _NEEDS_CARE_FAMILY.search(cleaned))
+                or _NEEDS_CARE_FAMILY.search(cleaned)
+                or _NEEDS_CARE_WORRIES.search(cleaned))
