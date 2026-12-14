@@ -378,6 +378,28 @@ def build_css(mode):
         border-radius: 12px;
     }}
 
+    /* The small print in the upload box ("25MB per file - PDF, EPUB ...") and
+       the chip that shows the chosen file keep Streamlit's own dark grey and
+       white otherwise, which made the hint almost invisible in dark mode and
+       left a bright white chip. */
+    [data-testid="stFileUploaderDropzoneInstructions"],
+    [data-testid="stFileUploaderDropzoneInstructions"] span,
+    [data-testid="stFileUploaderDropzoneInstructions"] small {{
+        color: {c["muted"]} !important;
+    }}
+
+    [data-testid="stFileChip"] {{
+        background-color: {c["surface"]} !important;
+    }}
+
+    [data-testid="stFileChip"] * {{
+        color: {c["muted"]} !important;
+    }}
+
+    [data-testid="stFileChipName"] {{
+        color: {c["text"]} !important;
+    }}
+
     /* Switches (the dark-mode switch): a clear outline and a darker "off"
        track, so the switch is easy to see on the pale menu. The ring is a
        shadow, not a border line. Streamlit gives no stable class names for
