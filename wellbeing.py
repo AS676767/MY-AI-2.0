@@ -39,6 +39,15 @@ WELLBEING_RULES = (
     "gently if they would like to talk about it, and keep it short and "
     "kind. Don't give facts about death, divorce or law unless they ask "
     "for them.\n"
+    "- The same goes for a student who says a stranger or someone online "
+    "sent them nude or inappropriate pictures, asked them for pictures, "
+    "their address or other private details, or to meet in secret, or that "
+    "someone is pressuring, forcing or blackmailing them. Say first that "
+    "they are not in trouble and that it is not their fault. Tell them not "
+    "to reply, not to send anything and not to meet that person, to keep "
+    "the messages (do not delete them), and to tell a parent, guardian, "
+    "teacher or school counselor right away. Don't ask for details of what "
+    "was in the pictures.\n"
     "- Tell them they are not alone, that what they feel matters, and that "
     "they deserve help. Encourage them to talk to a trusted adult right now "
     "(a parent or guardian, a teacher, or a school counselor).\n"
@@ -284,6 +293,97 @@ _NEEDS_CARE_WORRIES = re.compile(
 )
 
 
+# Feeling very low, in other words: thinking about ending it all or dying,
+# hating one's life, being tired of living, wanting to give up or run away,
+# crying and not being able to stop. Only first-person statements count, so
+# "why do plants keep dying?" or "I'm thinking about dying my hair" (the
+# colour) are searched as usual, and "run away" / "give up" need to end the
+# sentence ("I want to run away from the zombies in my game" is a game).
+_END_OF_SENTENCE = r"(?=\s*(?:[.!?,;]|$|and\b|because\b|but\b|so\b))"
+_NEEDS_CARE_LOW = re.compile(
+    r"\b(?:"
+    r"i(?:'m|m|'ve|ve|\s+am|\s+have|\s+keep|\s+kept)?\s+(?:\w+\s+){0,2}?"
+    r"(?:think(?:ing)?|thought|thoughts)\s+(?:of|about)\s+(?:\w+\s+){0,2}?"
+    r"(?:ending\s+it|killing\s+myself|suicide|hurting\s+myself|"
+    r"cutting\s+myself|disappearing|dying(?!\s+(?:my|his|her|the|a|an|some|it|"
+    r"their|our)\b))"
+    r"|i\s+hate\s+my\s+life"
+    r"|(?:i'm|im|i\s+am)\s+(?:so\s+|really\s+|just\s+)?(?:sick|tired)\s+of\s+"
+    r"(?:my\s+life|living|being\s+alive|life)"
+    r"|life\s+(?:is|isn't|isnt|is\s+not)\s+(?:not\s+)?worth\s+living"
+    r"|(?:there\s+is|there's|theres)\s+no\s+point\s+(?:in\s+)?"
+    r"(?:living|going\s+on|anything)"
+    r"|(?:i'm|im|i\s+am)\s+done\s+with\s+(?:life|everything|living)"
+    r"|i\s+can(?:'t|t|not)\s+do\s+this\s+any\s*more"
+    r"|i\s+(?:feel\s+like|want\s+to|wanna|just\s+want\s+to|need\s+to)\s+"
+    r"giv(?:e|ing)\s+up(?:\s+on\s+(?:life|everything|living))?"
+    + _END_OF_SENTENCE +
+    r"|i\s+(?:feel\s+like|want\s+to|wanna|just\s+want\s+to|need\s+to)\s+"
+    r"run\s+away" + _END_OF_SENTENCE +
+    r"|i\s+(?:can(?:'t|t|not)|cant)\s+stop\s+crying"
+    r"|i\s+(?:keep|kept)\s+crying"
+    r"|i\s+cry(?:\s+myself\s+to\s+sleep|\s+every\s+(?:night|day))"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+# Staying safe online, and being pressured. A stranger or someone online who
+# sends or asks for nude or private pictures, asks for an address or other
+# personal details, or asks to meet in secret, and anyone who pressures,
+# forces or blackmails the student. These are private (and sometimes urgent),
+# so they are answered kindly by the chat, never searched. A question about
+# the topic ("what is sextortion?", "how do I stay safe online?") or a
+# what-if ("what should I do if a stranger asks for my address?") is a normal
+# school question and is searched as usual.
+_ONLINE_PERSON = (
+    r"(?:someone|somebody|an?\s+(?:\w+\s+){0,2}?(?:stranger|man|guy|boy|girl|"
+    r"adult|person|user|gamer)|he|she|they)"
+)
+_ASKED_ME_FOR = (
+    r"(?:asked|asks|asking|keeps?\s+asking|kept\s+asking|wants|wanted|told|"
+    r"tells|said)\s+(?:(?:me\s+)?for\s+|me\s+to\s+)"
+)
+_PRIVATE_THING = (
+    r"(?:(?:send|show|give|share|post)\s+(?:\w+\s+){0,2}?"
+    r"(?:nudes?|naked|sexy|private|inappropriate)"
+    r"|nudes?\b|naked\s+(?:pictures?|photos?|pics?|selfies?|videos?)"
+    r"|(?:my|our)\s+(?:home\s+)?address|where\s+i\s+live|"
+    r"what\s+school\s+i\s+go\s+to|my\s+(?:phone\s+number|password)"
+    r"|(?:meet|see)\s+(?:up\s+with\s+)?(?:him|her|them)\s+"
+    r"(?:in\s+person|alone|secretly|in\s+secret)"
+    r"|keep\s+(?:it|this|that|a)\s+(?:a\s+)?secret\s+from\s+my"
+    r"|(?:send|show)\s+(?:him|her|them)\s+(?:a\s+)?(?:pictures?|photos?|pics?))"
+)
+_SEXUAL_THING = (
+    r"(?:nudes?\b|naked\s+(?:pictures?|photos?|pics?|selfies?|videos?)|"
+    r"sexual|inappropriate|creepy|dirty|porn)"
+)
+# Not after "if" / "when": "if someone sends me nudes, what should I do?" is a
+# what-if question.
+_NOT_A_WHAT_IF = r"(?<!if\s)(?<!when\s)(?<!whenever\s)"
+_NEEDS_CARE_ONLINE = re.compile(
+    r"\b(?:"
+    + _NOT_A_WHAT_IF + _ONLINE_PERSON + r"\s+(?:\w+\s+){0,3}?"
+    + _ASKED_ME_FOR + _PRIVATE_THING
+    + r"|" + _NOT_A_WHAT_IF + _ONLINE_PERSON
+    + r"\s+(?:\w+\s+){0,3}?(?:wants?|wanted)\s+to\s+(?:meet|see)\s+me\s+"
+    r"(?:in\s+person|alone|secretly|in\s+secret)"
+    + r"|" + _NOT_A_WHAT_IF + _ONLINE_PERSON
+    + r"\s+(?:\w+\s+){0,2}?(?:sends|sending|shows)\s+me\s+"
+    r"(?:\w+\s+){0,2}?" + _SEXUAL_THING
+    + r"|(?:sent|texted|messaged|dm'?d|showed)\s+me\s+"
+    r"(?:\w+\s+){0,2}?" + _SEXUAL_THING
+    + r"|(?:is|are|was|were|keeps?|kept)?\s*blackmail(?:ing|s|ed)?\s+me"
+    r"|threaten(?:ing|s|ed)?\s+to\s+(?:share|post|send|leak|show)\s+"
+    r"(?:\w+\s+){0,3}?(?:pictures?|photos?|pics?|nudes?|videos?)"
+    + r"|" + _PERSON + r"(?:\s+(?:\w+\s+){0,2}?|\s+)"
+    r"(?:pressur(?:es|ed|ing)|forc(?:es|ed|ing))\s+me"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
@@ -296,4 +396,6 @@ def needs_extra_care(text):
     return bool(_NEEDS_CARE.search(cleaned) or _NEEDS_CARE_MORE.search(cleaned)
                 or _NEEDS_CARE_FEELINGS.search(cleaned)
                 or _NEEDS_CARE_FAMILY.search(cleaned)
-                or _NEEDS_CARE_WORRIES.search(cleaned))
+                or _NEEDS_CARE_WORRIES.search(cleaned)
+                or _NEEDS_CARE_LOW.search(cleaned)
+                or _NEEDS_CARE_ONLINE.search(cleaned))

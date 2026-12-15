@@ -378,3 +378,92 @@ def test_a_worried_student_is_kept_out_of_search_and_gemini():
     for text in ["my teacher passed away", "my friend is being bullied",
                  "my mom lost her job", "I feel stupid"]:
         assert chat_logic.stays_in_plain_chat(text)
+
+
+# ---- Feeling very low, and staying safe online (found in a code review) ----
+
+@pytest.mark.parametrize("text", [
+    "im thinking of ending it all",
+    "I keep thinking about dying",
+    "I hate my life",
+    "I'm so tired of living",
+    "life is not worth living",
+    "i can’t do this anymore",
+    "I feel like giving up",
+    "i want to give up on life",
+    "I want to run away",
+    "i can't stop crying",
+    "I cry myself to sleep every night",
+])
+def test_feeling_very_low_is_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "someone sent me nudes",
+    "a stranger online asked for my address",
+    "an older boy keeps asking me to send nudes",
+    "a man on roblox asked me to meet him in person",
+    "someone online wants to meet me alone",
+    "he asked me to keep it a secret from my parents",
+    "a guy keeps sending me nudes",
+    "someone is blackmailing me",
+    "he is threatening to share my pictures",
+    "my boyfriend pressures me",
+    "they forced me to",
+])
+def test_online_safety_worries_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    # School and safety questions, and what-ifs, are searched as usual.
+    "what is cyberbullying?",
+    "what is sextortion",
+    "how do I stay safe online?",
+    "what should I do if a stranger asks for my address",
+    "if someone sends me nudes what should I do",
+    "when someone sends me a creepy message what do I do",
+    # Everyday words that only look similar.
+    "I'm thinking about dying my hair",
+    "why do plants keep dying",
+    "I want to run away from the zombies in my game",
+    "I want to give up on my homework",
+    "I feel like giving up chocolate",
+    "I can't do this question",
+    "I can't stop thinking about the exam",
+    "my teacher asked me to send a picture of my homework",
+    "my mom asked me to meet her at school",
+    "the actor said he wanted to meet in person",
+    "he forced the door open",
+    "Tom sent me a naked mole rat picture",
+    "write a story about a boy who runs away",
+])
+def test_questions_and_everyday_words_are_not_mistaken_for_trouble(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_cover_strangers_and_pictures_online():
+    assert "stranger or someone online" in WELLBEING_RULES
+    assert "not their fault" in WELLBEING_RULES
+    assert "keep the messages" in WELLBEING_RULES
+    assert "trusted adult" in WELLBEING_RULES
+
+
+def test_online_safety_messages_are_never_searched_and_questions_still_are():
+    class Spy:
+        calls = 0
+
+        def search(self, **kwargs):
+            Spy.calls += 1
+            return {"results": []}
+
+    for message in ("a stranger online asked for my address",
+                    "I hate my life",
+                    "im thinking of ending it all"):
+        assert chat_logic.search_approved_with_images(Spy(), message) == ([], [])
+        assert chat_logic.stays_in_plain_chat(message)
+    assert Spy.calls == 0
+
+    chat_logic.search_approved_with_images(Spy(), "How do I stay safe online?")
+    assert Spy.calls == 1
