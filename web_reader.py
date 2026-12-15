@@ -52,7 +52,17 @@ PAGE_TEXT_CHARS = 12000        # most page text ever checked or sent to the mode
 ALLOWED_PORTS = {None, 80, 443}
 HTML_TYPES = ("text/html", "application/xhtml+xml")
 
-URL_PATTERN = re.compile(r"https?://[^\s<>\"'`]+", re.IGNORECASE)
+# Characters that end a pasted address. Besides spaces and plain quotes this
+# includes the curly quotes phones and word processors put around a link
+# (“ ” ‘ ’ « »), the ellipsis, dashes and the full-width punctuation used in
+# other languages, so they never stick to the end of the address.
+_ADDRESS_END = "\\s<>\"'`“”„‘’‚«»…–—。，、；：！？（）【】「」『』"
+URL_PATTERN = re.compile(
+    # "https://..." or a bare "www.example.com/..." (not part of a longer word,
+    # an e-mail address or another address).
+    r"(?:https?://|(?<![\w.@/:-])www\.(?=[a-z0-9-]+\.[a-z]{2,}))"
+    r"[^" + _ADDRESS_END + r"]+",
+    re.IGNORECASE)
 _TRAILING_PUNCTUATION = ".,;:!?)]}>"
 
 
@@ -111,6 +121,8 @@ def extract_urls(text):
     urls = []
     for match in URL_PATTERN.findall(text or ""):
         url = _trim_trailing_punctuation(match)
+        if url.lower().startswith("www."):
+            url = "https://" + url      # "www.bbc.co.uk/news" has no scheme
         if url and url not in urls:
             urls.append(url)
     return urls

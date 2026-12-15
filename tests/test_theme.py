@@ -195,3 +195,37 @@ def test_look_keeps_good_contrast_for_links_and_cards():
         assert contrast(palette["accent"], palette["bg"]) >= 4.5
         assert contrast(palette["accent"], palette["bubble_user"]) >= 4.5
         assert contrast(palette["muted"], palette["bubble_user"]) >= 4.5
+
+
+def test_upload_box_small_print_and_file_chip_follow_the_theme():
+    """Found by looking at the real page: the "25MB per file - PDF, EPUB ..."
+    line in the upload box kept Streamlit's own dark grey (almost invisible in
+    dark mode) and the chosen-file chip stayed bright white."""
+    for palette, mode in ((LIGHT, "light"), (DARK, "dark")):
+        css = build_css(mode)
+        hint = css.split('[data-testid="stFileUploaderDropzoneInstructions"] small {')[1]
+        assert palette["muted"] in hint.split("}")[0]
+        chip = css.split('[data-testid="stFileChip"] {')[1].split("}")[0]
+        assert palette["surface"] in chip
+        name = css.split('[data-testid="stFileChipName"] {')[1].split("}")[0]
+        assert palette["text"] in name
+        # The colours used are readable on the boxes they sit on.
+        assert contrast(palette["muted"], palette["bubble"]) >= 4.5
+        assert contrast(palette["text"], palette["surface"]) >= 4.5
+        assert contrast(palette["muted"], palette["surface"]) >= 4.5
+
+
+def test_text_boxes_in_the_plus_menu_have_no_pale_frame_in_dark_mode():
+    """Found by looking at the real page: the paste box and the text fields in
+    the plus menu sat inside a near-white frame in dark mode. Streamlit draws
+    that frame on its "RootElement" boxes, which the theme did not cover."""
+    for palette, mode in ((LIGHT, "light"), (DARK, "dark")):
+        css = build_css(mode)
+        for frame in ("stTextInputRootElement", "stTextAreaRootElement"):
+            selector = f'[data-testid="stPopoverBody"] [data-testid="{frame}"]'
+            assert selector in css
+            # The rule that holds this selector paints the theme's own box
+            # colour and draws no border line.
+            rule = css.split(selector)[1].split("{", 1)[1].split("}", 1)[0]
+            assert palette["bubble"] in rule
+            assert "border: none" in rule

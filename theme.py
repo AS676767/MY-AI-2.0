@@ -371,11 +371,35 @@ def build_css(mode):
     [data-testid="stPopoverBody"] textarea,
     [data-testid="stPopoverBody"] [data-baseweb="input"],
     [data-testid="stPopoverBody"] [data-baseweb="textarea"],
+    [data-testid="stPopoverBody"] [data-testid="stTextInputRootElement"],
+    [data-testid="stPopoverBody"] [data-testid="stTextAreaRootElement"],
     [data-testid="stFileUploaderDropzone"] {{
         background-color: {c["bubble"]} !important;
         color: {c["text"]} !important;
         border: none !important;
         border-radius: 12px;
+    }}
+
+    /* The small print in the upload box ("25MB per file - PDF, EPUB ...") and
+       the chip that shows the chosen file keep Streamlit's own dark grey and
+       white otherwise, which made the hint almost invisible in dark mode and
+       left a bright white chip. */
+    [data-testid="stFileUploaderDropzoneInstructions"],
+    [data-testid="stFileUploaderDropzoneInstructions"] span,
+    [data-testid="stFileUploaderDropzoneInstructions"] small {{
+        color: {c["muted"]} !important;
+    }}
+
+    [data-testid="stFileChip"] {{
+        background-color: {c["surface"]} !important;
+    }}
+
+    [data-testid="stFileChip"] * {{
+        color: {c["muted"]} !important;
+    }}
+
+    [data-testid="stFileChipName"] {{
+        color: {c["text"]} !important;
     }}
 
     /* Switches (the dark-mode switch): a clear outline and a darker "off"
