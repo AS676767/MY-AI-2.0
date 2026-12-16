@@ -430,6 +430,17 @@ _SMALL_TALK = {
     "i need your help", "need help",
     # Chat shorthand and a few more greetings and laughs.
     "gm", "gn", "hola", "heya", "hehe", "lmao",
+    # Who made MY AI, a request for a joke, an apology and being bored. None of
+    # these needs a web search ("a" is dropped, so "tell me a joke" is "tell me
+    # joke"). A joke about a topic ("a joke about volcanoes") has real words in
+    # it, so it is still treated as a real message.
+    "who made you", "who created you", "who built you", "who invented you",
+    "who programmed you", "who is your creator", "who is your maker",
+    "tell me joke", "tell joke", "tell me funny joke", "do you know joke",
+    "make me laugh", "say something funny",
+    "sorry", "i'm sorry", "im sorry", "i am sorry", "oops", "whoops",
+    "no worries", "all good", "it's ok", "it's okay", "its ok", "its okay",
+    "i'm bored", "im bored", "i am bored",
 }
 
 # "Thanks for the help" / "thank you for helping me" / "thanks for your

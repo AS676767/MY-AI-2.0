@@ -676,6 +676,28 @@ def test_a_pleasantry_with_a_real_word_is_still_a_question(message):
 
 
 @pytest.mark.parametrize("message", [
+    "who made you?", "Who created you", "who built you?", "who is your creator",
+    "tell me a joke", "Tell me a joke!", "do you know a joke?", "make me laugh",
+    "sorry", "I'm sorry", "oops", "no worries", "it's okay",
+    "I'm bored", "im bored", "sorry, oops", "ok sorry", "tell me a joke please",
+])
+def test_who_made_you_jokes_sorry_and_bored_are_small_talk(message):
+    assert is_small_talk(message)
+    assert stays_in_plain_chat(message)
+
+
+@pytest.mark.parametrize("message", [
+    "who made the first telescope", "who created the periodic table",
+    "tell me a joke about volcanoes", "tell me about the French Revolution",
+    "sorry, what is a noun", "I'm sorry for the Treaty of Versailles essay",
+    "all good things come to those who wait meaning", "i am bored of fractions, help",
+    "who built the pyramids", "no worries about the equation x + 2 = 5",
+])
+def test_those_words_inside_a_real_question_are_still_searched(message):
+    assert not is_small_talk(message)
+
+
+@pytest.mark.parametrize("message", [
     "hiii", "heyyy", "Heyyyy!!", "helloooo", "hellooo!", "thankss", "thanksss!",
     "thank youuu", "thank uuu", "tysmmm", "byeee", "okk", "okkk", "wowww",
     "coooool", "hahaha", "hahahaha", "hehe", "lmao", "gm", "gn", "hola",
