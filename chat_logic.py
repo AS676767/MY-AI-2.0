@@ -75,12 +75,40 @@ GENERAL_KNOWLEDGE_NOTE = (
 NO_SOURCES_TEXT = "No information was found in the approved website database."
 
 
-def domain_of(url):
-    """Return the lowercase host of a URL without a leading 'www.'."""
+_PLAIN_HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*")
+
+
+def host_of(url):
+    """The lowercase host of a web address, or "" if the address is odd.
+
+    Python and a browser read some odd addresses differently. A browser treats
+    a backslash like a slash, so for ``https://evil.com\\@www.nasa.gov/`` it
+    goes to evil.com, while Python's parser says the host is www.nasa.gov. To
+    make sure a link that is checked is the link a student would really open,
+    an address with a backslash or a ``name@`` part in front of the host, or a
+    host that is not made of plain letters, digits, dashes and dots, has no
+    host at all. A final dot (``nasa.gov.``, a valid way to write a host) is
+    dropped.
+    """
     try:
-        host = (urlparse(url).hostname or "").lower()
+        parsed = urlparse(str(url or ""))
+        host = (parsed.hostname or "").lower()
+        netloc = parsed.netloc
     except Exception:
         return ""
+    if "\\" in netloc or "@" in netloc:
+        return ""
+    host = host.rstrip(".")
+    if not _PLAIN_HOST.fullmatch(host):
+        return ""
+    return host
+
+
+def domain_of(url):
+    """Return the lowercase host of a URL without a leading 'www.'.
+
+    Returns "" for an odd address (see host_of)."""
+    host = host_of(url)
     if host.startswith("www."):
         host = host[len("www."):]
     return host

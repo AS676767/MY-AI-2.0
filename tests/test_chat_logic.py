@@ -839,3 +839,38 @@ def test_go_on_replies_stay_with_a_shared_web_page(message):
 def test_complete_questions_are_not_mistaken_for_go_on_replies(message):
     assert build_search_query(message, CHAT) == message
     assert not is_about_shared_page(message)
+
+
+# ---- odd addresses that a browser reads differently from Python ----
+
+ODD_ADDRESSES = [
+    "https://evil.com\\@www.nasa.gov/",     # a browser goes to evil.com
+    "https://evil.com\\.nasa.gov/page",
+    "https://evil.com\\www.nasa.gov/",
+    "https://www.nasa.gov@evil.com/",
+    "https://nasa.gov:pass@evil.com/",
+    "https://www.nasa.gov%2eevil.com/",
+    "https://www.nasa.gov。evil.com/",
+]
+
+
+def test_odd_addresses_are_never_approved():
+    domains = get_approved_domains()
+    for url in ODD_ADDRESSES + ["https://evil.com\\@www.canada.ca/en/health-canada.html"]:
+        assert not is_approved_url(url, domains), url
+        assert domain_of(url) == "", url
+
+
+def test_a_user_name_in_front_of_an_approved_host_is_not_approved():
+    assert not is_approved_url("https://someone@www.nasa.gov/moon",
+                               get_approved_domains())
+
+
+def test_normal_addresses_are_still_approved():
+    domains = get_approved_domains()
+    assert is_approved_url("https://www.nasa.gov/moon", domains)
+    assert is_approved_url("https://science.nasa.gov:443/earth", domains)
+    # A host written with a final dot is the same host.
+    assert is_approved_url("https://www.nasa.gov./moon", domains)
+    assert domain_of("https://www.nasa.gov./moon") == "nasa.gov"
+    assert domain_of("https://WWW.NASA.gov/page") == "nasa.gov"
