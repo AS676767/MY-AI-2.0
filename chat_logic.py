@@ -605,16 +605,39 @@ _ARITHMETIC = re.compile(
     r"[\d\s.,+\-*/x×÷^()%=?]+$")
 
 
+# A date or a span of years looks like a sum to the pattern below, but it is a
+# topic to look up: "1914-1918" (the First World War), "2020-2021", "9/11"
+# (the date of the attacks) or "12/25" (Christmas Day).
+_YEAR_SPAN = re.compile(r"(\d{4})\s*[-\u2013\u2014]\s*(\d{4})")
+_MONTH_DAY = re.compile(r"(\d{1,2})/(\d{1,2})(?:/\d{2,4})?")
+
+
+def _is_date_like(text):
+    """True for a bare span of years ("1914-1918") or a month/day date
+    ("9/11", "12/25/2020"), optionally after "what is". Words such as
+    "calculate" or "solve" in front keep it a sum."""
+    text = re.sub(r"^(?:what\s+is|what's|whats)\s+", "", text.strip())
+    span = _YEAR_SPAN.fullmatch(text)
+    if span:
+        first, second = int(span.group(1)), int(span.group(2))
+        return 1000 <= first <= second <= 2100
+    day = _MONTH_DAY.fullmatch(text)
+    return bool(day) and 1 <= int(day.group(1)) <= 12 and 1 <= int(day.group(2)) <= 31
+
+
 def is_plain_arithmetic(question):
     """True for a message that is only a sum such as "12 x 7" or "what is 15% of 80".
 
     The model works these out itself; searching websites for them only uses
     up the free search allowance. Words are not matched ("what is 5 apples"
-    is a normal question), only digits and maths signs.
+    is a normal question), only digits and maths signs. A span of years or a
+    date ("1914-1918", "9/11") is a topic, not a sum, so it is searched.
     """
     text = str(question or "").lower().replace("’", "'").strip()
     text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
     text = text.rstrip(" ?.!")
+    if _is_date_like(text):
+        return False
     if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^%]", text):
         return False
     return bool(_ARITHMETIC.match(text))
