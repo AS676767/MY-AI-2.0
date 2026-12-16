@@ -241,6 +241,30 @@ _FOLLOW_UP_STARTS = (
     "could you give me an example", "another ",
 )
 _QUESTION_WORDS = {"why", "how", "what", "who", "when", "where"}
+
+# Short replies that ask for more of the SAME answer ("go on", "can you explain
+# that again?", "I don't understand", "yes please"). They name no topic, so a
+# search for them alone finds nothing useful and, with a web page open, would
+# only bring in unrelated sources. The whole message must be one of these.
+_CONTINUATION = re.compile(
+    r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|no|nope)(?: please)?"
+    r"|continue|go on|go ahead|keep going|carry on|next|more|elaborate"
+    r"|more details?|(?:some )?more information"
+    r"|i (?:don'?t|do not|dont) (?:understand|get it|get that|follow)"
+    r"|i(?:'?m| am| m) (?:still )?(?:confused|lost)|i(?:'?m| am| m) not sure i understand"
+    r"|(?:i )?still (?:don'?t|dont) (?:understand|get it)"
+    r"|what do you mean|what does that mean"
+    r"|(?:(?:can|could|would|will) you |please |pls )+"
+    r"(?:explain|say|tell me|show me|give me|go into)(?: (?:that|it|this|them))?"
+    r"(?: (?:some )?(?:more|again|simpler|more simply|simply|differently|slower"
+    r"|slowly|step by step|another way|more details?|in (?:simpler|easier|other)"
+    r" words|in a simpler way|in an easier way))?(?: please)?"
+    r"|(?:explain|say|tell me|show me|give me)(?: (?:that|it|this|them))?"
+    r" (?:some )?(?:more|again|simpler|more simply|simply|differently|slower"
+    r"|slowly|step by step|another way|more details?|in (?:simpler|easier|other)"
+    r" words|in a simpler way|in an easier way)(?: please)?"
+    r"|(?:simpler|slower|easier) (?:please|words|explanation)"
+    r"|in (?:simpler|easier|other) words(?: please)?)")
 _REFERRING_WORDS = {
     "it", "its", "that", "this", "they", "them", "their", "those", "these",
     "he", "she", "him", "her",
@@ -259,6 +283,8 @@ def _looks_like_follow_up(question):
     if not words:
         return False
     if len(words) <= 2 and words[0] in _QUESTION_WORDS:
+        return True
+    if len(words) <= 9 and _CONTINUATION.fullmatch(" ".join(words)):
         return True
     if text.startswith(_FOLLOW_UP_STARTS) and len(words) <= 10:
         return True

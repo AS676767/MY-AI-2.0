@@ -797,3 +797,45 @@ def test_an_earlier_message_with_a_link_is_not_used_to_build_a_search():
     # an earlier plain question is still found behind the link message
     chat.insert(0, {"role": "user", "content": "What is lava?"})
     assert build_search_query("Why?", chat).startswith("What is lava?")
+
+
+# ---------- Short "go on" replies are follow-ups too ----------
+
+from chat_logic import is_about_shared_page  # noqa: E402
+
+CONTINUATIONS = [
+    "can you explain more", "Can you explain that again?", "I don't understand",
+    "i dont get it", "go on", "continue", "keep going", "yes please",
+    "what do you mean?", "explain it simpler",
+    "Could you please explain that in simpler words?", "elaborate",
+    "I'm confused", "more details please", "say that again",
+    "can you explain that step by step",
+]
+
+COMPLETE_QUESTIONS = [
+    "Explain photosynthesis", "can you explain photosynthesis",
+    "explain more about volcanoes", "tell me about the moon", "What is 2+2",
+    "continue the story about dragons",
+    "can you explain the water cycle again", "go on a trip to mars?",
+    "yes the moon is bright",
+]
+
+
+@pytest.mark.parametrize("message", CONTINUATIONS)
+def test_go_on_replies_are_searched_with_the_earlier_question(message):
+    query = build_search_query(message, CHAT)
+    assert query.startswith("What is photosynthesis?")
+    assert query.endswith(message.strip())
+
+
+@pytest.mark.parametrize("message", CONTINUATIONS)
+def test_go_on_replies_stay_with_a_shared_web_page(message):
+    # No new search (saves the free Tavily allowance, keeps unrelated sources
+    # out): the page text is already in the prompt.
+    assert is_about_shared_page(message)
+
+
+@pytest.mark.parametrize("message", COMPLETE_QUESTIONS)
+def test_complete_questions_are_not_mistaken_for_go_on_replies(message):
+    assert build_search_query(message, CHAT) == message
+    assert not is_about_shared_page(message)
