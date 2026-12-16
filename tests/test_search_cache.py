@@ -113,6 +113,31 @@ def test_real_questions_are_not_plain_sums(message):
     assert not is_plain_arithmetic(message)
 
 
+@pytest.mark.parametrize("message", [
+    "1914-1918", "2020-2021", "what is 1939-1945?", "1939 \u2013 1945",
+    "9/11", "what's 9/11", "12/25", "7/4/1776",
+])
+def test_years_and_dates_are_topics_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "2000-1999", "2024-2000-5", "13/4", "100/4", "144/12", "10-3.5",
+    "calculate 9/11", "solve 1914-1918", "12 / 4", "9/11 + 2",
+])
+def test_things_that_still_look_like_sums_stay_sums(message):
+    # "calculate 9/11" and "solve 1914-1918" are asked as sums; a first number
+    # above 12 can't be a month; a span that runs backwards is a subtraction.
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", ["1914-1918", "what is 9/11"])
+def test_years_and_dates_are_searched(message):
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, message)
+    tavily.search.assert_called_once()
+
+
 @pytest.mark.parametrize("message", ["12 x 7", "what is 15 * 4?"])
 def test_plain_sums_do_not_use_a_search(message):
     tavily = MagicMock()

@@ -197,9 +197,29 @@ def draw_chat_list():
                     st.rerun()
 
 
+FAILED_NOTICE_KEY = "failed_question_notice"
+EMPTY_ANSWER_TEXT = ("I couldn't put an answer together that time. "
+                     "Please try asking again.")
+
+
+def forget_failed_question(kind, text):
+    """MY AI could not answer: take the question back, then draw the page
+    again with a short notice. The sidebar list was drawn before the answer
+    was written, with this question in it, so only a fresh run (not a second
+    drawing) can show the list without it. `kind` is "error" or "warning"."""
+    question = st.session_state.messages[-1]["content"]
+    discard_last_question(st.session_state)
+    st.session_state[FAILED_NOTICE_KEY] = {
+        "question": question, "kind": kind, "text": text}
+    st.rerun()
+
+
+# The notice left by forget_failed_question (shown once, on the next run).
+failed_notice = st.session_state.pop(FAILED_NOTICE_KEY, None)
+
 # ---------------- MAIN SCREEN ----------------
 
-if not st.session_state.messages:
+if not st.session_state.messages and not failed_notice:
 
     st.markdown(
         '<div class="main-title">What can I help you with?</div>',
@@ -277,6 +297,17 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
         show_sources(message.get("sources"))
         show_pictures(message.get("pictures"))
+
+if failed_notice:
+    # The question stays on screen with the friendly message, as it did
+    # before, even though it is no longer part of the saved chat.
+    with st.chat_message("user"):
+        st.markdown(failed_notice["question"])
+    with st.chat_message("assistant"):
+        if failed_notice["kind"] == "warning":
+            st.warning(failed_notice["text"])
+        else:
+            st.error(failed_notice["text"])
 
 # ---------------- ＋ MENU (analyze a website or a book) ----------------
 
@@ -581,9 +612,7 @@ if prompt:
                     pieces = with_intro(book_intro, pieces)
                 answer = st.write_stream(stream_with_math_delimiters(pieces))
                 if not str(answer).strip():
-                    st.warning("I couldn't put an answer together that time. "
-                               "Please try asking again.")
-                    discard_last_question(st.session_state)
+                    forget_failed_question("warning", EMPTY_ANSWER_TEXT)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -596,9 +625,7 @@ if prompt:
                     stream_picture_answer(
                         active_picture, prompt, history, gemini, client)))
                 if not str(answer).strip():
-                    st.warning("I couldn't put an answer together that time. "
-                               "Please try asking again.")
-                    discard_last_question(st.session_state)
+                    forget_failed_question("warning", EMPTY_ANSWER_TEXT)
                 else:
                     st.session_state.messages.append(
                         {"role": "assistant", "content": answer})
@@ -662,11 +689,7 @@ if prompt:
             answer = st.write_stream(stream_with_math_delimiters(pieces))
 
             if not str(answer).strip():
-                st.warning(
-                    "I couldn't put an answer together that time. "
-                    "Please try asking again."
-                )
-                discard_last_question(st.session_state)
+                forget_failed_question("warning", EMPTY_ANSWER_TEXT)
             else:
                 reply = {"role": "assistant", "content": answer}
                 # The approved pages the answer cited, as clickable links
@@ -690,8 +713,7 @@ if prompt:
 
         except Exception as e:
             # Details go to the log; the student sees a simple message.
-            st.error(report_error(e))
-            discard_last_question(st.session_state)
+            forget_failed_question("error", report_error(e))
 
 else:
     draw_chat_list()

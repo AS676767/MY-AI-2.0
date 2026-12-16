@@ -75,12 +75,40 @@ GENERAL_KNOWLEDGE_NOTE = (
 NO_SOURCES_TEXT = "No information was found in the approved website database."
 
 
-def domain_of(url):
-    """Return the lowercase host of a URL without a leading 'www.'."""
+_PLAIN_HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*")
+
+
+def host_of(url):
+    """The lowercase host of a web address, or "" if the address is odd.
+
+    Python and a browser read some odd addresses differently. A browser treats
+    a backslash like a slash, so for ``https://evil.com\\@www.nasa.gov/`` it
+    goes to evil.com, while Python's parser says the host is www.nasa.gov. To
+    make sure a link that is checked is the link a student would really open,
+    an address with a backslash or a ``name@`` part in front of the host, or a
+    host that is not made of plain letters, digits, dashes and dots, has no
+    host at all. A final dot (``nasa.gov.``, a valid way to write a host) is
+    dropped.
+    """
     try:
-        host = (urlparse(url).hostname or "").lower()
+        parsed = urlparse(str(url or ""))
+        host = (parsed.hostname or "").lower()
+        netloc = parsed.netloc
     except Exception:
         return ""
+    if "\\" in netloc or "@" in netloc:
+        return ""
+    host = host.rstrip(".")
+    if not _PLAIN_HOST.fullmatch(host):
+        return ""
+    return host
+
+
+def domain_of(url):
+    """Return the lowercase host of a URL without a leading 'www.'.
+
+    Returns "" for an odd address (see host_of)."""
+    host = host_of(url)
     if host.startswith("www."):
         host = host[len("www."):]
     return host
@@ -241,6 +269,30 @@ _FOLLOW_UP_STARTS = (
     "could you give me an example", "another ",
 )
 _QUESTION_WORDS = {"why", "how", "what", "who", "when", "where"}
+
+# Short replies that ask for more of the SAME answer ("go on", "can you explain
+# that again?", "I don't understand", "yes please"). They name no topic, so a
+# search for them alone finds nothing useful and, with a web page open, would
+# only bring in unrelated sources. The whole message must be one of these.
+_CONTINUATION = re.compile(
+    r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|no|nope)(?: please)?"
+    r"|continue|go on|go ahead|keep going|carry on|next|more|elaborate"
+    r"|more details?|(?:some )?more information"
+    r"|i (?:don'?t|do not|dont) (?:understand|get it|get that|follow)"
+    r"|i(?:'?m| am| m) (?:still )?(?:confused|lost)|i(?:'?m| am| m) not sure i understand"
+    r"|(?:i )?still (?:don'?t|dont) (?:understand|get it)"
+    r"|what do you mean|what does that mean"
+    r"|(?:(?:can|could|would|will) you |please |pls )+"
+    r"(?:explain|say|tell me|show me|give me|go into)(?: (?:that|it|this|them))?"
+    r"(?: (?:some )?(?:more|again|simpler|more simply|simply|differently|slower"
+    r"|slowly|step by step|another way|more details?|in (?:simpler|easier|other)"
+    r" words|in a simpler way|in an easier way))?(?: please)?"
+    r"|(?:explain|say|tell me|show me|give me)(?: (?:that|it|this|them))?"
+    r" (?:some )?(?:more|again|simpler|more simply|simply|differently|slower"
+    r"|slowly|step by step|another way|more details?|in (?:simpler|easier|other)"
+    r" words|in a simpler way|in an easier way)(?: please)?"
+    r"|(?:simpler|slower|easier) (?:please|words|explanation)"
+    r"|in (?:simpler|easier|other) words(?: please)?)")
 _REFERRING_WORDS = {
     "it", "its", "that", "this", "they", "them", "their", "those", "these",
     "he", "she", "him", "her",
@@ -259,6 +311,8 @@ def _looks_like_follow_up(question):
     if not words:
         return False
     if len(words) <= 2 and words[0] in _QUESTION_WORDS:
+        return True
+    if len(words) <= 9 and _CONTINUATION.fullmatch(" ".join(words)):
         return True
     if text.startswith(_FOLLOW_UP_STARTS) and len(words) <= 10:
         return True
@@ -456,6 +510,12 @@ def is_small_talk(question):
     as well.
     """
     text = str(question or "").lower().replace("\u2019", "'")
+    if any(char.isalnum() and not char.isascii() for char in text):
+        # A word in another script (Chinese, Russian, Hindi, Arabic, a Greek
+        # letter such as pi) or a sign such as a fraction. The pleasantry list
+        # is English, so MY AI can't tell whether this is small talk. It must
+        # not be mistaken for an empty message: treat it as a real question.
+        return False
     words = [_unstretch(word) for word in re.findall(r"[a-z0-9']+", text)]
     if len(words) > 8:
         return False
@@ -551,16 +611,39 @@ _ARITHMETIC = re.compile(
     r"[\d\s.,+\-*/x×÷^()%=?]+$")
 
 
+# A date or a span of years looks like a sum to the pattern below, but it is a
+# topic to look up: "1914-1918" (the First World War), "2020-2021", "9/11"
+# (the date of the attacks) or "12/25" (Christmas Day).
+_YEAR_SPAN = re.compile(r"(\d{4})\s*[-\u2013\u2014]\s*(\d{4})")
+_MONTH_DAY = re.compile(r"(\d{1,2})/(\d{1,2})(?:/\d{2,4})?")
+
+
+def _is_date_like(text):
+    """True for a bare span of years ("1914-1918") or a month/day date
+    ("9/11", "12/25/2020"), optionally after "what is". Words such as
+    "calculate" or "solve" in front keep it a sum."""
+    text = re.sub(r"^(?:what\s+is|what's|whats)\s+", "", text.strip())
+    span = _YEAR_SPAN.fullmatch(text)
+    if span:
+        first, second = int(span.group(1)), int(span.group(2))
+        return 1000 <= first <= second <= 2100
+    day = _MONTH_DAY.fullmatch(text)
+    return bool(day) and 1 <= int(day.group(1)) <= 12 and 1 <= int(day.group(2)) <= 31
+
+
 def is_plain_arithmetic(question):
     """True for a message that is only a sum such as "12 x 7" or "what is 15% of 80".
 
     The model works these out itself; searching websites for them only uses
     up the free search allowance. Words are not matched ("what is 5 apples"
-    is a normal question), only digits and maths signs.
+    is a normal question), only digits and maths signs. A span of years or a
+    date ("1914-1918", "9/11") is a topic, not a sum, so it is searched.
     """
     text = str(question or "").lower().replace("’", "'").strip()
     text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
     text = text.rstrip(" ?.!")
+    if _is_date_like(text):
+        return False
     if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^%]", text):
         return False
     return bool(_ARITHMETIC.match(text))

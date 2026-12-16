@@ -595,7 +595,9 @@ def test_prompt_tells_the_model_not_to_guess_or_make_things_up():
 
 # ---------- No search for small talk ----------
 
-from chat_logic import is_small_talk, search_approved_with_images  # noqa: E402
+from chat_logic import (  # noqa: E402
+    is_small_talk, search_approved_with_images, stays_in_plain_chat,
+)
 
 
 @pytest.mark.parametrize("message", [
@@ -721,6 +723,31 @@ def test_small_talk_does_not_use_a_search(message):
     tavily.search.assert_not_called()
 
 
+OTHER_SCRIPT_QUESTIONS = [
+    "什么是光合作用？", "Что такое фотосинтез?", "प्रकाश संश्लेषण क्या है",
+    "ما هو التمثيل الضوئي", "π", "½ + ¼", "hi ¿qué es la fotosíntesis?",
+]
+
+
+@pytest.mark.parametrize("message", OTHER_SCRIPT_QUESTIONS)
+def test_questions_in_other_scripts_are_not_small_talk(message):
+    assert not is_small_talk(message)
+    assert not stays_in_plain_chat(message)
+
+
+@pytest.mark.parametrize("message", OTHER_SCRIPT_QUESTIONS[:4])
+def test_questions_in_other_scripts_are_searched(message):
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": []}
+    search_approved_websites(tavily, message)
+    tavily.search.assert_called_once()
+
+
+@pytest.mark.parametrize("message", ["", "   ", "👍", "🙂 ???", "...", "?"])
+def test_empty_or_emoji_only_messages_are_still_small_talk(message):
+    assert is_small_talk(message)
+
+
 def test_a_real_question_with_a_greeting_is_still_searched():
     tavily = MagicMock()
     tavily.search.return_value = {"results": []}
@@ -797,3 +824,80 @@ def test_an_earlier_message_with_a_link_is_not_used_to_build_a_search():
     # an earlier plain question is still found behind the link message
     chat.insert(0, {"role": "user", "content": "What is lava?"})
     assert build_search_query("Why?", chat).startswith("What is lava?")
+
+
+# ---------- Short "go on" replies are follow-ups too ----------
+
+from chat_logic import is_about_shared_page  # noqa: E402
+
+CONTINUATIONS = [
+    "can you explain more", "Can you explain that again?", "I don't understand",
+    "i dont get it", "go on", "continue", "keep going", "yes please",
+    "what do you mean?", "explain it simpler",
+    "Could you please explain that in simpler words?", "elaborate",
+    "I'm confused", "more details please", "say that again",
+    "can you explain that step by step",
+]
+
+COMPLETE_QUESTIONS = [
+    "Explain photosynthesis", "can you explain photosynthesis",
+    "explain more about volcanoes", "tell me about the moon", "What is 2+2",
+    "continue the story about dragons",
+    "can you explain the water cycle again", "go on a trip to mars?",
+    "yes the moon is bright",
+]
+
+
+@pytest.mark.parametrize("message", CONTINUATIONS)
+def test_go_on_replies_are_searched_with_the_earlier_question(message):
+    query = build_search_query(message, CHAT)
+    assert query.startswith("What is photosynthesis?")
+    assert query.endswith(message.strip())
+
+
+@pytest.mark.parametrize("message", CONTINUATIONS)
+def test_go_on_replies_stay_with_a_shared_web_page(message):
+    # No new search (saves the free Tavily allowance, keeps unrelated sources
+    # out): the page text is already in the prompt.
+    assert is_about_shared_page(message)
+
+
+@pytest.mark.parametrize("message", COMPLETE_QUESTIONS)
+def test_complete_questions_are_not_mistaken_for_go_on_replies(message):
+    assert build_search_query(message, CHAT) == message
+    assert not is_about_shared_page(message)
+
+
+# ---- odd addresses that a browser reads differently from Python ----
+
+ODD_ADDRESSES = [
+    "https://evil.com\\@www.nasa.gov/",     # a browser goes to evil.com
+    "https://evil.com\\.nasa.gov/page",
+    "https://evil.com\\www.nasa.gov/",
+    "https://www.nasa.gov@evil.com/",
+    "https://nasa.gov:pass@evil.com/",
+    "https://www.nasa.gov%2eevil.com/",
+    "https://www.nasa.gov。evil.com/",
+]
+
+
+def test_odd_addresses_are_never_approved():
+    domains = get_approved_domains()
+    for url in ODD_ADDRESSES + ["https://evil.com\\@www.canada.ca/en/health-canada.html"]:
+        assert not is_approved_url(url, domains), url
+        assert domain_of(url) == "", url
+
+
+def test_a_user_name_in_front_of_an_approved_host_is_not_approved():
+    assert not is_approved_url("https://someone@www.nasa.gov/moon",
+                               get_approved_domains())
+
+
+def test_normal_addresses_are_still_approved():
+    domains = get_approved_domains()
+    assert is_approved_url("https://www.nasa.gov/moon", domains)
+    assert is_approved_url("https://science.nasa.gov:443/earth", domains)
+    # A host written with a final dot is the same host.
+    assert is_approved_url("https://www.nasa.gov./moon", domains)
+    assert domain_of("https://www.nasa.gov./moon") == "nasa.gov"
+    assert domain_of("https://WWW.NASA.gov/page") == "nasa.gov"

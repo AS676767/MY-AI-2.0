@@ -515,3 +515,13 @@ def test_intro_lines():
     assert "still under copyright" in book_finder.book_found_intro(about_state())
     assert list(book_finder.with_intro("Hi ", iter([]))) == []
     assert "".join(book_finder.with_intro("Hi ", iter(["a", "b"]))) == "Hi ab"
+
+
+def test_odd_addresses_do_not_count_as_allowed_hosts():
+    from book_finder import FULL_TEXT_HOSTS, _host_allowed
+    assert _host_allowed("https://www.gutenberg.org/ebooks/84", FULL_TEXT_HOSTS)
+    assert _host_allowed("https://archive.org/download/x", FULL_TEXT_HOSTS)
+    for url in ("https://evil.com\\@www.gutenberg.org/x",
+                "https://evil.com\\.gutenberg.org/x",
+                "https://www.gutenberg.org@evil.com/x"):
+        assert not _host_allowed(url, FULL_TEXT_HOSTS), url

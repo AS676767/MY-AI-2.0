@@ -27,7 +27,7 @@ from urllib.parse import urlencode, urljoin, urlparse
 import book_reader
 import web_reader
 from book_reader import Book, BookError
-from chat_logic import get_approved_domains, is_approved_url
+from chat_logic import get_approved_domains, host_of, is_approved_url
 from safety import (
     OK,
     REFUSAL_UNCHECKED,
@@ -112,8 +112,11 @@ class FinderError(Exception):
 # ---------- safe downloading ----------
 
 def _host_allowed(url, hosts):
-    host = (urlparse(url).hostname or "").lower()
-    return any(host == h or host.endswith("." + h) for h in hosts)
+    # host_of gives "" for odd addresses (a backslash, "name@host"), which a
+    # browser would read differently from Python.
+    host = host_of(url)
+    return bool(host) and any(
+        host == h or host.endswith("." + h) for h in hosts)
 
 
 def _fetch(url, hosts, max_bytes):
