@@ -510,6 +510,12 @@ def is_small_talk(question):
     as well.
     """
     text = str(question or "").lower().replace("\u2019", "'")
+    if any(char.isalnum() and not char.isascii() for char in text):
+        # A word in another script (Chinese, Russian, Hindi, Arabic, a Greek
+        # letter such as pi) or a sign such as a fraction. The pleasantry list
+        # is English, so MY AI can't tell whether this is small talk. It must
+        # not be mistaken for an empty message: treat it as a real question.
+        return False
     words = [_unstretch(word) for word in re.findall(r"[a-z0-9']+", text)]
     if len(words) > 8:
         return False

@@ -595,7 +595,9 @@ def test_prompt_tells_the_model_not_to_guess_or_make_things_up():
 
 # ---------- No search for small talk ----------
 
-from chat_logic import is_small_talk, search_approved_with_images  # noqa: E402
+from chat_logic import (  # noqa: E402
+    is_small_talk, search_approved_with_images, stays_in_plain_chat,
+)
 
 
 @pytest.mark.parametrize("message", [
@@ -719,6 +721,31 @@ def test_small_talk_does_not_use_a_search(message):
     assert search_approved_websites(tavily, message) == []
     assert search_approved_with_images(tavily, message) == ([], [])
     tavily.search.assert_not_called()
+
+
+OTHER_SCRIPT_QUESTIONS = [
+    "什么是光合作用？", "Что такое фотосинтез?", "प्रकाश संश्लेषण क्या है",
+    "ما هو التمثيل الضوئي", "π", "½ + ¼", "hi ¿qué es la fotosíntesis?",
+]
+
+
+@pytest.mark.parametrize("message", OTHER_SCRIPT_QUESTIONS)
+def test_questions_in_other_scripts_are_not_small_talk(message):
+    assert not is_small_talk(message)
+    assert not stays_in_plain_chat(message)
+
+
+@pytest.mark.parametrize("message", OTHER_SCRIPT_QUESTIONS[:4])
+def test_questions_in_other_scripts_are_searched(message):
+    tavily = MagicMock()
+    tavily.search.return_value = {"results": []}
+    search_approved_websites(tavily, message)
+    tavily.search.assert_called_once()
+
+
+@pytest.mark.parametrize("message", ["", "   ", "👍", "🙂 ???", "...", "?"])
+def test_empty_or_emoji_only_messages_are_still_small_talk(message):
+    assert is_small_talk(message)
 
 
 def test_a_real_question_with_a_greeting_is_still_searched():
