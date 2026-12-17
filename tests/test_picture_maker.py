@@ -160,6 +160,37 @@ def test_polite_words_at_the_end_are_not_part_of_the_picture(text, expected):
     assert find_picture_request(text) == expected
 
 
+@pytest.mark.parametrize("text", [
+    # A drawing AND an answer: the answer part must not be sent to the picture
+    # maker, and the student must still get the answer from the normal chat.
+    "draw a triangle with sides 3, 4 and 5 and find its area",
+    "Draw a right triangle and calculate the hypotenuse",
+    "draw a cat and tell me its name",
+    "draw the water cycle, then explain each step",
+    "create a picture of a volcano and describe how it erupts",
+    "Please draw a plant cell. Then write what each part does",
+    "make an image of the solar system and list the planets",
+    "draw a number line and solve 3 + 4",
+    "sketch a map of Canada; summarize its provinces",
+])
+def test_a_drawing_that_also_asks_for_an_answer_goes_to_the_normal_chat(text):
+    assert find_picture_request(text) is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    # Words after "and" that are part of the picture are still drawn.
+    ("draw a boy and a girl", "a boy and a girl"),
+    ("draw a cat and a dog playing", "a cat and a dog playing"),
+    ("draw a wizard and give him a pointy hat", "a wizard and give him a pointy hat"),
+    ("draw a girl who writes a letter", "a girl who writes a letter"),
+    ("draw a knight and his dragon, then a castle", "a knight and his dragon, then a castle"),
+    ("make a picture of a finder of lost treasures", "a finder of lost treasures"),
+    ("draw a list of cartoon animals", "a list of cartoon animals"),
+])
+def test_ordinary_drawings_with_and_are_still_drawn(text, expected):
+    assert find_picture_request(text) == expected
+
+
 def test_long_descriptions_are_cut():
     found = find_picture_request("draw a " + "very " * 200 + "big cat")
     assert found is None or len(found) <= 400

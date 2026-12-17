@@ -126,3 +126,12 @@ def test_a_link_in_the_message_is_not_a_drawing_request():
         opener.return_value = MagicMock(status="refused", message="no")
         app, groq, maker = run(["draw a picture of https://example.com"])
     maker.assert_not_called()
+
+
+def test_a_drawing_that_also_asks_for_an_answer_is_answered_by_the_chat():
+    # "draw ... and find its area": no free picture is spent on the sum, and
+    # the student gets an answer for the second part.
+    app, groq, maker = run(["draw a triangle with sides 3, 4 and 5 and find its area"])
+    maker.assert_not_called()
+    assert "A normal answer." in texts(app)
+    assert app.session_state.get("pictures_created", 0) == 0

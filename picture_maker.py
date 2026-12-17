@@ -163,6 +163,17 @@ _WITH_WORDS = re.compile(
     r"|^words\b",
     re.IGNORECASE)
 
+# A drawing request that also asks for an answer: "draw a triangle with sides
+# 3, 4 and 5 and find its area", "draw a cat and tell me its name", "draw the
+# water cycle, then explain each step". The part after "and" is not something
+# to draw: sent to the picture maker it would be drawn (or ignored) and the
+# student would never get the answer. Such a message goes to the normal chat.
+_ALSO_ASKS = re.compile(
+    r"(?:\band\b|\bthen\b|[,;]|[.!?]\s)\s*(?:(?:then|also|please|pls)\s+)*"
+    r"(?:explain|describe|tell\s+(?:me|us)|find|calculate|compute|"
+    r"work\s+out|solve|summari[sz]e|list|write|answer)\b",
+    re.IGNORECASE)
+
 _URL = re.compile(r"https?://|www\.", re.IGNORECASE)
 
 # Polite words at the very end of a request ("draw a cat for me please"). They
@@ -217,6 +228,8 @@ def find_picture_request(prompt):
     if match is None:
         return None
     if _WITH_WORDS.search(match.group("what").strip()):
+        return None
+    if _ALSO_ASKS.search(match.group("what")):
         return None
     what = clean_description(_without_polite_tail(match.group("what")))
     return what or None
