@@ -618,8 +618,29 @@ def clear_search_cache():
 
 
 _ARITHMETIC = re.compile(
-    r"^(?:(?:what\s+is|what's|whats|calculate|compute|solve|work\s+out)\s+)?"
-    r"[\d\s.,+\-*/x×÷^()%=?]+$")
+    r"^(?:(?:what\s+is|what's|whats|how\s+much\s+is|calculate|compute|solve"
+    r"|work\s+out)\s+)?"
+    r"[\d\s.,+\-*/x×÷^√()%=?]+$")
+
+
+# The everyday words for the maths signs. Only these exact words are turned
+# into signs; any other word still makes the message a normal question.
+_WORD_SIGN_TO_SYMBOL = {
+    "plus": "+", "minus": "-", "times": "x", "multiplied by": "x",
+    "divided by": "/", "to the power of": "^",
+}
+# Only between two numbers, so "times 5" or "what is 5 times" stay questions.
+_WORD_SIGNS = re.compile(
+    r"(?<=[\d)])\s+(?:plus|minus|times|multiplied\s+by|divided\s+by"
+    r"|to\s+the\s+power\s+of)\s+(?=[\d(.\-])")
+# "3 squared", "2 cubed": a number straight after a number.
+_SQUARED = re.compile(r"(?<=[\d)])\s+(squared|cubed)\b")
+# "square root of 144", "sqrt 81", "the square root of (4 + 5)": the word is
+# only turned into a sign when a number follows it.
+_SQUARE_ROOT = re.compile(
+    r"(?:\bthe\s+)?\b(?:square\s+root|sqrt)\s*(?:of\s+)?(?=[\d(])")
+# A finished sum asked as "15 plus 27 equals?".
+_TRAILING_EQUALS = re.compile(r"\s+equals?$")
 
 
 # A date or a span of years looks like a sum to the pattern below, but it is a
@@ -645,17 +666,28 @@ def _is_date_like(text):
 def is_plain_arithmetic(question):
     """True for a message that is only a sum such as "12 x 7" or "what is 15% of 80".
 
+    Everyday wordings count too: "how much is 100 divided by 4", "15 plus 27
+    equals?", "3 squared", "2 to the power of 5", "square root of 144".
+
     The model works these out itself; searching websites for them only uses
     up the free search allowance. Words are not matched ("what is 5 apples"
     is a normal question), only digits and maths signs. A span of years or a
     date ("1914-1918", "9/11") is a topic, not a sum, so it is searched.
     """
     text = str(question or "").lower().replace("’", "'").strip()
-    text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
     text = text.rstrip(" ?.!")
     if _is_date_like(text):
         return False
-    if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^%]", text):
+    # "15 plus 27 equals" is the sum "15 plus 27".
+    text = _TRAILING_EQUALS.sub("", text)
+    # "3 squared", "2 cubed", "square root of 144" are sums too.
+    text = _SQUARED.sub(lambda m: "^2" if m.group(1) == "squared" else "^3", text)
+    text = _SQUARE_ROOT.sub("\u221a", text)
+    # A sum written in words ("7 times 8", "12 plus 5") is the same sum.
+    text = _WORD_SIGNS.sub(lambda m: " " + _WORD_SIGN_TO_SYMBOL[
+        re.sub(r"\s+", " ", m.group(0).strip())] + " ", text)
+    text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
+    if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^√%]", text):
         return False
     return bool(_ARITHMETIC.match(text))
 

@@ -141,6 +141,25 @@ def test_real_drawing_requests_that_look_a_bit_like_writing_still_work(text, exp
     assert find_picture_request(text) == expected
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("draw a cat for me", "a cat"),
+    ("draw a cat for me please", "a cat"),
+    ("make an illustration of a frog please", "a frog"),
+    ("Draw a cat, thanks!", "a cat"),
+    ("can you please draw a dog for me?", "a dog"),
+    ("draw a picture of a castle pls", "a castle"),
+    ("draw a picture of a cat if you can", "a cat"),
+    ("draw a picture of a cat please, thank you", "a cat"),
+    # Polite words inside the idea, or the whole idea, are left alone.
+    ("draw the thank you card", "the thank you card"),
+    ("draw a cat please and make it blue", "a cat please and make it blue"),
+    ("draw a picture of a clock showing now", "a clock showing now"),
+    ("draw a picture of please", "please"),
+])
+def test_polite_words_at_the_end_are_not_part_of_the_picture(text, expected):
+    assert find_picture_request(text) == expected
+
+
 def test_long_descriptions_are_cut():
     found = find_picture_request("draw a " + "very " * 200 + "big cat")
     assert found is None or len(found) <= 400

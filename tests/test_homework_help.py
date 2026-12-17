@@ -63,6 +63,43 @@ def test_normal_questions_and_help_requests_are_left_alone(text):
     assert not asks_for_copyable_work(text)
 
 
+@pytest.mark.parametrize("text", [
+    "I need to turn in my essay tomorrow, how long should it be?",
+    "How long should my essay be to turn in?",
+    "What should I write in my essay to turn in on Friday?",
+    "I have to submit my report tomorrow, can you explain what a hypothesis is?",
+    "My teacher said to hand in the worksheet on Monday. What is photosynthesis?",
+    "What format should I use to submit my lab report?",
+    "Can you explain what a thesis statement is? I need it for the essay "
+    "I'm going to submit",
+    "I'm going to turn in my project tomorrow; how do I make the title page?",
+    "should I copy and paste my essay into Google Docs before I submit it?",
+    "Check my homework before I turn it in",
+    "proofread my essay so I can submit it",
+    "Can you review my paragraph? I'm going to submit it today",
+    "Can you read my essay and fix the grammar so I can hand it in?",
+    "give me feedback on my essay to submit",
+    "I need an essay topic to submit",
+    "make sure my essay is good before I submit it",
+])
+def test_questions_about_handing_work_in_are_not_requests_to_write_it(text):
+    # Mentioning "turn in" or "submit" next to schoolwork is not enough: the
+    # student must be asking MY AI to produce the work.
+    assert not asks_for_copyable_work(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Write 3 paragraphs about frogs so I can turn them in",
+    "give me the answer to copy for my essay on volcanoes",
+    "Hey, can you please write a paragraph on frogs so I can submit it",
+    "I need an essay on the Nile to turn in",
+    "I want you to write 2 paragraphs on Rome to hand in",
+    "make me an essay on rainforests i can submit",
+])
+def test_asking_for_the_work_to_hand_in_is_still_spotted(text):
+    assert asks_for_copyable_work(text)
+
+
 def test_the_app_says_it_cannot_and_makes_no_search_or_model_call():
     groq_client = fake_groq("Geography affects trade because ...")
     tavily_client = MagicMock()

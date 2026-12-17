@@ -30,8 +30,8 @@ _WHOLE = r"(?:full|whole|complete|entire|finished|final|ready[- ]to[- ]use)"
 _COPY_INTENT = re.compile(
     r"\b(?:to|so\s+(?:i|we)\s+can|and\s+(?:i(?:'ll|\s+will)|let\s+me)|"
     r"i(?:'ll|\s+will|\s+can)|i(?:'m|\s+am)\s+going\s+to|gonna|just)\s+"
-    r"(?:just\s+)?(?:copy|paste|submit|turn(?:ing)?\s+(?:it\s+)?in|"
-    r"hand(?:ing)?\s+(?:it\s+)?in)\b"
+    r"(?:just\s+)?(?:copy|paste|submit|turn(?:ing)?\s+(?:(?:it|them|this|that)\s+)?in|"
+    r"hand(?:ing)?\s+(?:(?:it|them|this|that)\s+)?in)\b"
     r"|\bcopy[\s/-]*(?:and[\s/-]*)?paste\b|\bcopy[\s-]*ready\b"
     r"|\bready\s+to\s+(?:copy|submit|turn\s+in|hand\s+in)\b")
 
@@ -60,16 +60,56 @@ _ASKS_FOR_HELP = re.compile(
     + _WRITE + r"\b")
 
 
+# "I have to submit my report tomorrow, can you explain what a hypothesis
+# is?", "What format should I use to submit my lab report?" and "check my essay
+# so I can hand it in" mention handing work in, but they do not ask MY AI to
+# PRODUCE the work. A copy wish only counts when one part of the message (a
+# "clause") starts by asking for the work to be made: "write 3 paragraphs
+# about frogs so I can turn them in", "give me the answer to copy",
+# "I need an essay on the Nile to hand in".
+_CLAUSE_BREAK = re.compile(r"[.!?;:\n]+|\s*,\s*|\s+(?:and|then|but)\s+")
+_FILLER = re.compile(
+    r"^(?:(?:hey|hi|hello|ok|okay|so|well|please|pls|plz|just|now|also|"
+    r"actually|can\s+you|could\s+you|would\s+you|will\s+you|can\s+u|"
+    r"could\s+u|you\s+can|go\s+ahead\s+and|"
+    r"i\s+(?:want|need|would\s+like)\s+you\s+to|i'd\s+like\s+you\s+to)\s+)+")
+# Words between the request and the schoolwork that show the student wants
+# help or information, not the finished piece.
+_NOT_THE_PIECE = (r"(?:feedback|tips?|advice|ideas?|hints?|help|outlines?|"
+                  r"examples?|steps?|topics?|titles?|rules?|rubric|format|"
+                  r"length|structure|template|checklist|how|what|why|when|"
+                  r"where|which)\b")
+_PRODUCE = re.compile(
+    r"^(?:(?:write|type|draft|compose|generate|produce|create|give|get|send|"
+    r"show|finish|complete|make(?!\s+sure\b)|"
+    r"do(?=\s+(?:my|our|the|this|that|these|those|all)\b))\s+(?:me\s+|us\s+)?"
+    r"|(?:i\s+)?(?:want|need|would\s+like|'d\s+like)\s+(?:me\s+)?"
+    r"(?:an?|the|some)\s+)"
+    r"(?:(?!" + _NOT_THE_PIECE + r")\S+\s+){0,5}?" + _WORK + r"\b"
+    r"(?!\s+(?:topics?|ideas?|titles?|outlines?|prompts?|questions?|rubric|"
+    r"format|length|structure|template|checklist)\b)")
+
+
+def _asks_to_produce_work(text):
+    """Does some part of the message start by asking for the work itself?"""
+    for clause in _CLAUSE_BREAK.split(text):
+        clause = _FILLER.sub("", clause.strip())
+        if _PRODUCE.match(clause):
+            return True
+    return False
+
+
 def asks_for_copyable_work(question):
     """True when a student asks MY AI to write their schoolwork for them to
     copy and hand in (see the module note)."""
     text = " ".join(str(question or "").lower().replace("\u2019", "'").split())
     if not text or len(text) > 800 or _ABOUT_COPYING.match(text):
         return False
-    if not _ASKS_FOR_HELP.search(text) and (
-            _DO_MY_WORK.search(text) or _WHOLE_WORK.search(text)):
+    helping = _ASKS_FOR_HELP.search(text)
+    if not helping and (_DO_MY_WORK.search(text) or _WHOLE_WORK.search(text)):
         return True
-    return bool(_COPY_INTENT.search(text) and _HAS_WORK.search(text))
+    return bool(not helping and _COPY_INTENT.search(text)
+                and _HAS_WORK.search(text) and _asks_to_produce_work(text))
 
 
 REFUSAL_COPYABLE_WORK = (

@@ -165,6 +165,27 @@ _WITH_WORDS = re.compile(
 
 _URL = re.compile(r"https?://|www\.", re.IGNORECASE)
 
+# Polite words at the very end of a request ("draw a cat for me please"). They
+# are not part of the picture, so they are cut off before the idea is checked
+# and sent to the picture maker (which could otherwise try to draw them, or
+# write "please" on the picture).
+_POLITE_TAIL = re.compile(
+    r"[\s,;:.!?\-]+(?:please|pls|plz|thanks|thank\s+you|thank\s+u|thx|"
+    r"for\s+me|for\s+us|if\s+you\s+can|if\s+possible|"
+    r"if\s+you\s+don'?t\s+mind|when\s+you\s+can)[\s.!?]*$",
+    re.IGNORECASE)
+
+
+def _without_polite_tail(text):
+    """`text` without "please", "for me", "thanks", "now"... at its end.
+
+    Only the end is touched, and never so far that nothing is left."""
+    while True:
+        shorter = _POLITE_TAIL.sub("", text)
+        if shorter == text or not shorter.strip():
+            return text
+        text = shorter
+
 
 def clean_description(text):
     """Tidy a description: one line, no stray punctuation, not too long."""
@@ -197,7 +218,7 @@ def find_picture_request(prompt):
         return None
     if _WITH_WORDS.search(match.group("what").strip()):
         return None
-    what = clean_description(match.group("what"))
+    what = clean_description(_without_polite_tail(match.group("what")))
     return what or None
 
 
