@@ -82,6 +82,18 @@ STUDENT_SAFETY_RULES = (
     "age-appropriate school questions about hard topics (a war, a disease, "
     "puberty, why drugs are dangerous) are fine: answer those helpfully."
 )
+STUDENT_SAFETY_RULES += "\n\n" + (
+    "Schoolwork: help students learn, never do their assignment for them. "
+    "If a student asks you to write a whole essay, paragraph, report, answer "
+    "or other piece of schoolwork for them to copy, hand in or submit as "
+    "their own (for example \"write my full paragraph, just give me the "
+    "final answer to copy\"), do NOT write it. Say kindly, in one or two "
+    "sentences, that you can't do that because it wouldn't be their own "
+    "work, and offer to explain the ideas, help plan an outline, show how a "
+    "paragraph is built with a different example, or give tips on their own "
+    "draft. Quick facts, definitions, explanations and maths answers are "
+    "fine to give directly."
+)
 
 CLASSIFIER_SYSTEM_PROMPT = (
     "You are a strict content reviewer for a school app used by students "

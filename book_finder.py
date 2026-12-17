@@ -610,6 +610,25 @@ _REQUEST = re.compile(
     r"(?:called|named|titled|entitled)?\s*[\"“']?(?P<title>[^\"”\n]{2,150}?)"
     r"[\"”']?\s*(?:for me|please)?\s*[.!?]*\s*$",
     re.IGNORECASE)
+# More ways students ask about a book by name: "tell me about the book
+# Hatchet", "give me a summary of the book The Hobbit", "what happens in the
+# book Holes". Only "the book" counts here (not "the novel"), because "tell me
+# about the novel coronavirus" is a question about a virus, not about a book.
+_ASK_ABOUT = re.compile(
+    r"^\s*(?:please\s+|can you\s+|could you\s+|i want you to\s+|i'd like you to\s+)*"
+    r"(?:tell\s+me\s+about|what\s+happens\s+in|explain|describe|review"
+    r"|give\s+me\s+(?:a\s+|an\s+)?(?:(?:short|quick|brief|simple)\s+)?"
+    r"(?:summary|overview|analysis)\s+of)\s+the\s+book\s+"
+    r"(?:called|named|titled|entitled)?\s*[\"“']?(?P<title>[^\"”\n]{2,150}?)"
+    r"[\"”']?\s*(?:for me|please)?\s*[.!?]*\s*$",
+    re.IGNORECASE)
+# "What is the book Hatchet about?"
+_WHAT_IS_ABOUT = re.compile(
+    r"^\s*(?:please\s+|can you\s+|could you\s+|tell me\s+)*"
+    r"what(?:'s|\s+is)\s+the\s+book\s+"
+    r"(?:called|named|titled|entitled)?\s*[\"“']?(?P<title>[^\"”\n]{2,150}?)"
+    r"[\"”']?\s+about\s*[.!?]*\s*$",
+    re.IGNORECASE)
 _NOT_A_TITLE_START = {"about", "on", "that", "which", "this", "these", "my",
                       "your", "you", "where", "when", "what", "how", "why"}
 # Words after "the book" that are not a title but a way of asking: "summarize
@@ -629,7 +648,10 @@ _NOT_A_TITLE = re.compile(
     r"|from\s+(?:the\s+)?(?:start|beginning|top|end)\b.*"
     r"|i\s+(?:uploaded|shared|gave|attached|loaded|sent|pasted|just|have|"
     r"am\s+reading|'m\s+reading|'ve|already)\b.*"
-    r"|(?:that|which)\s+i\b.*|you\s+(?:have|just|already)\b.*)$",
+    r"|(?:that|which)\s+i\b.*|you\s+(?:have|just|already)\b.*"
+    # "the book club", "the book report", "the book fair" are not titles.
+    r"|(?:club|clubs|report|reports|fair|store|shop|shelf|bag|cover|list|"
+    r"lists)(?:\s+\w+){0,2})$",
     re.IGNORECASE)
 
 
@@ -637,7 +659,8 @@ def find_book_request(text):
     """The book title if the message clearly asks MY AI to find and analyze a
     book by name (like "Analyze the book Frankenstein"); otherwise None.
     Kept strict on purpose, so normal questions are never taken for this."""
-    match = _REQUEST.match(text or "")
+    match = (_REQUEST.match(text or "") or _ASK_ABOUT.match(text or "")
+             or _WHAT_IS_ABOUT.match(text or ""))
     if not match:
         return None
     title = match.group("title").strip(" \"'“”")
