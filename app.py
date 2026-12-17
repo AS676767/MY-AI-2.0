@@ -17,6 +17,7 @@ from chat_logic import (
     trim_history,
 )
 from book_analysis import stream_book_answer
+from homework_help import REFUSAL_COPYABLE_WORK, asks_for_copyable_work
 from math_format import stream_with_math_delimiters
 from link_guard import allowed_source_urls, stream_without_made_up_links
 from source_links import cited_sources, sources_markdown
@@ -552,6 +553,15 @@ if prompt:
             page_notes = None   # set when the student shared a new link
             picture_candidates = []   # pictures found with the approved sources
             book_intro = None   # "Found: ..." line shown before a found book's answer
+
+            # "Write my full paragraph, just give me the final answer to
+            # copy": MY AI helps students learn, so it doesn't write their
+            # schoolwork for them. No search and no model call is made.
+            if not links and asks_for_copyable_work(prompt):
+                st.markdown(REFUSAL_COPYABLE_WORK)
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": REFUSAL_COPYABLE_WORK})
+                st.stop()
 
             # "Draw a friendly dragon": check the idea, make the picture,
             # check the picture. (Not when the message holds a link.)
