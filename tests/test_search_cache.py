@@ -113,6 +113,37 @@ def test_sums_written_in_words_are_recognised(message):
 
 
 @pytest.mark.parametrize("message", [
+    "how much is 100 divided by 4", "How much is 12 plus 5?",
+    "15 plus 27 equals?", "7 x 8 equals", "what is 3 squared",
+    "2 cubed", "what is 2 to the power of 5", "10 to the power of 3",
+    "square root of 144", "what is the square root of 81?", "sqrt 49",
+    "what is the square root of (4 + 5)", "15% of 80",
+])
+def test_everyday_ways_to_ask_a_sum_are_recognised(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "how much is a ticket to the zoo", "how much is 5", "square root",
+    "square root of 2 and why is it irrational", "what is 5 squared meters",
+    "what is 5 apples squared", "equals 5 plus 3", "sqrt",
+    "what is a square root", "2 to the power of", "what is the power of 5",
+])
+def test_words_around_a_sum_make_it_a_real_question(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is 3 squared", "square root of 144", "15 plus 27 equals?",
+    "how much is 100 divided by 4",
+])
+def test_these_sums_are_not_searched(message):
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, message) == []
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
     "what is 5 apples plus 3", "2 times table", "what is 5 times",
     "times 5", "plus", "how many times 8 goes into 64",
     "what is 2 plus 2 in binary",
