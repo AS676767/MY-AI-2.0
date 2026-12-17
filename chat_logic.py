@@ -622,6 +622,17 @@ _ARITHMETIC = re.compile(
     r"[\d\s.,+\-*/x×÷^()%=?]+$")
 
 
+# The everyday words for the maths signs. Only these exact words are turned
+# into signs; any other word still makes the message a normal question.
+_WORD_SIGN_TO_SYMBOL = {
+    "plus": "+", "minus": "-", "times": "x", "multiplied by": "x",
+    "divided by": "/",
+}
+# Only between two numbers, so "times 5" or "what is 5 times" stay questions.
+_WORD_SIGNS = re.compile(
+    r"(?<=[\d)])\s+(?:plus|minus|times|multiplied\s+by|divided\s+by)\s+(?=[\d(.\-])")
+
+
 # A date or a span of years looks like a sum to the pattern below, but it is a
 # topic to look up: "1914-1918" (the First World War), "2020-2021", "9/11"
 # (the date of the attacks) or "12/25" (Christmas Day).
@@ -655,6 +666,9 @@ def is_plain_arithmetic(question):
     text = text.rstrip(" ?.!")
     if _is_date_like(text):
         return False
+    # A sum written in words ("7 times 8", "12 plus 5") is the same sum.
+    text = _WORD_SIGNS.sub(lambda m: " " + _WORD_SIGN_TO_SYMBOL[
+        re.sub(r"\s+", " ", m.group(0).strip())] + " ", text)
     if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^%]", text):
         return False
     return bool(_ARITHMETIC.match(text))

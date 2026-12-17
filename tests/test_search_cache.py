@@ -105,6 +105,29 @@ def test_plain_sums_are_recognised(message):
 
 
 @pytest.mark.parametrize("message", [
+    "what is 7 times 8", "12 plus 5", "20 divided by 4?", "what's 9 minus 3",
+    "6 multiplied by  7", "calculate 3 plus 4 times 2", "(2 plus 3) times 4",
+])
+def test_sums_written_in_words_are_recognised(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is 5 apples plus 3", "2 times table", "what is 5 times",
+    "times 5", "plus", "how many times 8 goes into 64",
+    "what is 2 plus 2 in binary",
+])
+def test_word_signs_in_real_questions_are_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+def test_a_sum_in_words_is_not_searched():
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, "what is 7 times 8") == []
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
     "what is the Moon", "5 apples", "2024", "what is 5", "why is 2+2=4?",
     "who won in 1998 - 2002?", "what is 5 apples plus 3", "", None,
     "What is the capital of France?", "history 1914-1918 summary",
