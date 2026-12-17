@@ -525,3 +525,37 @@ def test_odd_addresses_do_not_count_as_allowed_hosts():
                 "https://evil.com\\.gutenberg.org/x",
                 "https://www.gutenberg.org@evil.com/x"):
         assert not _host_allowed(url, FULL_TEXT_HOSTS), url
+
+
+@pytest.mark.parametrize("text,title", [
+    ("Tell me about the book The Hobbit", "The Hobbit"),
+    ("What is the book Hatchet about?", "Hatchet"),
+    ("what's the book Holes about", "Holes"),
+    ("give me a summary of the book Holes", "Holes"),
+    ("Give me a quick summary of the book The Giver", "The Giver"),
+    ("what happens in the book Wonder", "Wonder"),
+    ("explain the book Charlotte's Web please", "Charlotte's Web"),
+    ("Please tell me about the book called 'Matilda'.", "Matilda"),
+])
+def test_more_ways_to_ask_about_a_book_by_name(text, title):
+    assert find_book_request(text) == title
+
+
+@pytest.mark.parametrize("text", [
+    # Not a book: a virus, a club, a report, or the book that is already loaded.
+    "tell me about the novel coronavirus",
+    "tell me about the book club",
+    "summarize the book club",
+    "tell me about the book report",
+    "tell me about the book",
+    "what is the book about",
+    "what is the book I uploaded about",
+    "what is the book on volcanoes about",
+    "tell me about the book I uploaded",
+    "explain the book to me",
+    "describe the book in simple words",
+    "explain photosynthesis",
+    "what is the capital of France",
+])
+def test_other_messages_are_still_not_book_requests(text):
+    assert find_book_request(text) is None
