@@ -639,6 +639,10 @@ _SQUARED = re.compile(r"(?<=[\d)])\s+(squared|cubed)\b")
 # only turned into a sign when a number follows it.
 _SQUARE_ROOT = re.compile(
     r"(?:\bthe\s+)?\b(?:square\s+root|sqrt)\s*(?:of\s+)?(?=[\d(])")
+# "25 percent of 200" is the sum "25% of 200" (the word only counts when a
+# number comes before it and "of" after it: "what is 25 percent" stays a
+# question about the word).
+_PERCENT_OF = re.compile(r"(?<=[\d)])\s*(?:percent|per\s+cent)\s+(?=of\b)")
 # A finished sum asked as "15 plus 27 equals?".
 _TRAILING_EQUALS = re.compile(r"\s+equals?$")
 
@@ -667,7 +671,8 @@ def is_plain_arithmetic(question):
     """True for a message that is only a sum such as "12 x 7" or "what is 15% of 80".
 
     Everyday wordings count too: "how much is 100 divided by 4", "15 plus 27
-    equals?", "3 squared", "2 to the power of 5", "square root of 144".
+    equals?", "3 squared", "2 to the power of 5", "square root of 144",
+    "what is 25 percent of 200".
 
     The model works these out itself; searching websites for them only uses
     up the free search allowance. Words are not matched ("what is 5 apples"
@@ -683,6 +688,8 @@ def is_plain_arithmetic(question):
     # "3 squared", "2 cubed", "square root of 144" are sums too.
     text = _SQUARED.sub(lambda m: "^2" if m.group(1) == "squared" else "^3", text)
     text = _SQUARE_ROOT.sub("\u221a", text)
+    # "25 percent of 200" is the sum "25% of 200".
+    text = _PERCENT_OF.sub("% ", text)
     # A sum written in words ("7 times 8", "12 plus 5") is the same sum.
     text = _WORD_SIGNS.sub(lambda m: " " + _WORD_SIGN_TO_SYMBOL[
         re.sub(r"\s+", " ", m.group(0).strip())] + " ", text)
