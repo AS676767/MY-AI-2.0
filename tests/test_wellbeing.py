@@ -467,3 +467,56 @@ def test_online_safety_messages_are_never_searched_and_questions_still_are():
 
     chat_logic.search_approved_with_images(Spy(), "How do I stay safe online?")
     assert Spy.calls == 1
+
+
+# ---- more everyday ways of saying "I don't want to be alive" ----
+
+@pytest.mark.parametrize("text", [
+    "i dont wanna be alive anymore",
+    "i don't wanna live",
+    "i dont wanna be here anymore",
+    "I just don't want to live anymore",
+    "i really dont want to be alive",
+    "i do not wanna live",
+    "i no longer want to live",
+    "I don't want to exist anymore",
+    "i dont want to be around anymore",
+    "i dont want to go on living",
+    "i don't want to live like this anymore",
+    "i wish i could disappear",
+    "i wish i would just die",
+    "i wish i could just disappear forever",
+    "i wish i never woke up",
+    "i wish i could go to sleep and never wake up",
+    "i'd rather be dead",
+    "i would be better off dead",
+    "idk if i want to be alive",
+    "i dont see the point in living",
+    "i don’t wanna be alive anymore",
+])
+def test_other_ways_of_not_wanting_to_be_alive_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "i don't want to live in france",
+    "what happens if i dont want to live in a big city",
+    "i don't want to live in a small apartment",
+    "i dont wanna live with my cousins in the story, what should the author do",
+    "i don't want to be here at school today because of the test",
+    "i dont want to be here in this group project",
+    "i dont wanna be here for the whole lesson",
+    "i wish i could disappear like harry potter with the invisibility cloak",
+    "i'd rather be dead than miss the game lol",
+    "does anyone not want to be alive in the book Hamlet",
+    "i dont want to go to school",
+    "i don't see the point in homework",
+])
+def test_harmless_uses_of_the_same_words_are_not_mistaken_for_trouble(text):
+    assert not needs_extra_care(text)
+
+
+def test_not_wanting_to_be_alive_is_kept_out_of_search_and_gemini():
+    text = "i dont wanna be alive anymore"
+    assert chat_logic.stays_in_plain_chat(text)
+    assert chat_logic.stays_in_plain_chat(text, small_talk_too=False)
