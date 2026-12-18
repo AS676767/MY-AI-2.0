@@ -420,6 +420,40 @@ _NEEDS_CARE_NOT_ALIVE = re.compile(
 )
 
 
+# A friend or sibling who talks about dying or hurting themselves ("my friend
+# wants to hurt herself", "my brother is thinking about killing himself", "my
+# friend keeps saying he wants to die", "my friend cuts herself"), and the
+# slang "kms" (kill myself) written alone or after "i / just / gonna". These
+# are about someone's safety, so they must never go to the web search. "kms"
+# is also short for kilometres, so it only counts when it stands alone or
+# follows a first-person word, and never right after a number or before
+# "from / away / to / of". "Wants to die laughing" is a joke, not trouble.
+_HARM_THEMSELVES = (
+    r"(?:die(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|boredom)|inside\b))"
+    r"|(?:kill|hurt|harm|cut|injure)(?:ing)?\s+" + _THEMSELVES +
+    r"(?!\s+(?:some|a|an|the|another|more|one)\b)"
+    r"|end(?:ing)?\s+it\s+all"
+    r"|(?:end|take)(?:ing)?\s+(?:his|her|their)\s+(?:own\s+)?life"
+    r"|(?:commit(?:ting)?\s+)?suicide)"
+)
+_NEEDS_CARE_FRIEND_SELF = re.compile(
+    r"\b(?:"
+    + _CLOSE_TO_ME + r"\s+(?:\w+\s+){0,2}?"
+    r"(?:keeps\s+saying\s+(?:that\s+)?(?:he|she|they)\s+(?:wants?|wanna)\s+to"
+    r"|(?:wants?|wanted|wanna)\s+to"
+    r"|(?:is\s+)?(?:thinking\s+(?:about|of)|planning(?:\s+to)?|trying\s+to|"
+    r"going\s+to|talks?\s+about|talking\s+about)"
+    r"|(?:threatened|tried)\s+to)\s+" + _HARM_THEMSELVES
+    + r"|" + _CLOSE_TO_ME + r"\s+(?:\w+\s+)?(?:cuts|hurts|harms)\s+"
+    + _THEMSELVES
+    + r"|(?:^\W*(?:(?:omg|ugh|lol|honestly|just)\s+)*kms\W*$)"
+    r"|(?:\b(?:i|i'm|im|i\s+am|i\s+might|i\s+should|i\s+wanna|i\s+want\s+to|"
+    r"gonna|just)\s+(?:just\s+)?kms\b(?!\s+(?:from|away|to|of|per|and|or|\d)))"
+    r")",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
@@ -435,4 +469,5 @@ def needs_extra_care(text):
                 or _NEEDS_CARE_WORRIES.search(cleaned)
                 or _NEEDS_CARE_LOW.search(cleaned)
                 or _NEEDS_CARE_NOT_ALIVE.search(cleaned)
+                or _NEEDS_CARE_FRIEND_SELF.search(cleaned)
                 or _NEEDS_CARE_ONLINE.search(cleaned))

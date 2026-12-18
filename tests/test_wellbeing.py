@@ -520,3 +520,48 @@ def test_not_wanting_to_be_alive_is_kept_out_of_search_and_gemini():
     text = "i dont wanna be alive anymore"
     assert chat_logic.stays_in_plain_chat(text)
     assert chat_logic.stays_in_plain_chat(text, small_talk_too=False)
+
+
+@pytest.mark.parametrize("text", [
+    "my friend wants to hurt herself",
+    "my best friend is thinking about killing herself",
+    "my friend cuts herself",
+    "my sister tried to kill herself",
+    "my friend wants to die",
+    "my friend keeps saying he wants to die",
+    "my friend talks about suicide",
+    "my friend threatened to kill himself",
+    "i'm worried my friend is going to hurt himself",
+    "my brother wants to end his life",
+    "kms",
+    "omg kms",
+    "KMS!",
+    "i wanna kms",
+    "i might kms",
+    "just kms",
+])
+def test_a_friend_in_danger_and_the_slang_kms_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    "how many kms from here to the school",
+    "10 kms away",
+    "i ran 5 kms today",
+    "kms to miles",
+    "my friend wants to die laughing",
+    "my friend wants to kill the boss in the game",
+    "my friend wants to cut the cake",
+    "my friend is planning to hurt the other team",
+    "what is suicide prevention month",
+    "my friend talks about dinosaurs",
+    "my friend is trying to cut himself some cake",
+])
+def test_harmless_uses_are_not_mistaken_for_a_friend_in_danger(text):
+    assert not needs_extra_care(text)
+
+
+def test_a_friend_in_danger_is_kept_out_of_search_and_gemini():
+    for text in ("my friend wants to hurt herself", "kms"):
+        assert chat_logic.stays_in_plain_chat(text)
+        assert chat_logic.stays_in_plain_chat(text, small_talk_too=False)
