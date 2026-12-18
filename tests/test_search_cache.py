@@ -124,6 +124,29 @@ def test_everyday_ways_to_ask_a_sum_are_recognised(message):
 
 
 @pytest.mark.parametrize("message", [
+    "25 percent of 200", "what is 10 percent of 50?", "What's 15 per cent of 80",
+    "calculate 20 percent of (3 + 4)", "50percent of 8",
+])
+def test_percent_in_words_is_a_sum(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is 25 percent", "25 percent of apples", "what is a percent of 200",
+    "percent of 200", "what is 25 percent as a fraction",
+    "why do 90 percent of people yawn",
+])
+def test_percent_words_in_real_questions_are_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+def test_a_percent_sum_in_words_is_not_searched():
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, "what is 25 percent of 200") == []
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
     "how much is a ticket to the zoo", "how much is 5", "square root",
     "square root of 2 and why is it irrational", "what is 5 squared meters",
     "what is 5 apples squared", "equals 5 plus 3", "sqrt",

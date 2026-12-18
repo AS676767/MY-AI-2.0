@@ -745,6 +745,44 @@ def test_small_talk_does_not_use_a_search(message):
     tavily.search.assert_not_called()
 
 
+EVERYDAY_OPENERS = [
+    "I have a question", "i have a question!", "I have another question",
+    "quick question", "Can I ask you a question?", "can i ask something",
+    "I need help with my homework", "I need help with homework please",
+    "can you help me with my homework", "you are awesome", "You're the best!",
+    "you are so helpful", "wow thats cool", "that's interesting", "I love it",
+    "hello? anyone there", "Is anybody here?", "are you still here?",
+    "testing", "testing 123", "test", "k", "kk", "aight",
+]
+
+
+@pytest.mark.parametrize("message", EVERYDAY_OPENERS)
+def test_everyday_openers_compliments_and_tests_are_small_talk(message):
+    assert is_small_talk(message)
+    assert stays_in_plain_chat(message)
+
+
+@pytest.mark.parametrize("message", EVERYDAY_OPENERS)
+def test_everyday_openers_do_not_use_a_search(message):
+    tavily = MagicMock()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
+    "I have a question about volcanoes", "I need help with my homework on fractions",
+    "what is a test", "is anyone going to win the election",
+    "you are awesome at chess, who is the best player", "testing the water cycle",
+    "question 5 on page 3", "help with homework 2+2", "that's cool, how do volcanoes work",
+    "are you here to help with math",
+    # A bare yes / no answers a question MY AI just asked, so it is not small talk.
+    "yes", "no",
+])
+def test_those_openers_inside_a_real_question_are_still_searched(message):
+    assert not is_small_talk(message)
+
+
 OTHER_SCRIPT_QUESTIONS = [
     "什么是光合作用？", "Что такое фотосинтез?", "प्रकाश संश्लेषण क्या है",
     "ما هو التمثيل الضوئي", "π", "½ + ¼", "hi ¿qué es la fotosíntesis?",

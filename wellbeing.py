@@ -76,7 +76,9 @@ _NEEDS_CARE = re.compile(
     r"|kill\s+myself|killing\s+myself|end\s+my\s+life|ending\s+my\s+life"
     r"|suicidal|self[\s-]?harm(?:ing)?|hurt(?:ing)?\s+myself|cut(?:ting)?\s+myself"
     r"|(?:i|i'm|im)\s+(?:\w+\s+)?(?:wish\s+i\s+(?:was|were)\s+dead|want\s+to\s+be\s+dead)"
-    r"|i\s+(?:don't|dont|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|be\s+here)"
+    # ("I don't want to live / be alive / be here" is in _NEEDS_CARE_NOT_ALIVE
+    # below, which also knows "wanna", "just", "anymore" and the harmless
+    # "I don't want to live in France".)
     # Whoever the person is ("kids at school", "my mom's boyfriend"), as
     # long as the sentence says they are doing it to "me".
     r"|(?:is|are|was|were|keeps?|kept)\s+(?:\w+\s+)?"
@@ -384,6 +386,74 @@ _NEEDS_CARE_ONLINE = re.compile(
 )
 
 
+# Not wanting to be alive, in the many everyday ways a student says it:
+# "i dont wanna be alive anymore", "I just don't want to live", "i no longer
+# want to exist", "i wish i could disappear", "i'd rather be dead", "i dont see
+# the point in living". These words also have harmless school uses ("I don't
+# want to live in France", "I don't want to be here at school today", "I'd
+# rather be dead than miss the game"), so the wish has to END the sentence (or
+# be followed by "anymore", "like this" or "because...") to count.
+_NO_LONGER = r"(?:anymore|any\s+more|any\s+longer|like\s+this|tomorrow|again)"
+_ENDS_HERE = (
+    r"(?=\s*(?:" + _NO_LONGER + r"\b|[.!?,;]|$|and\b|but\b|because\b|so\b|"
+    r"lol\b|tbh\b|honestly\b))"
+)
+_NEEDS_CARE_NOT_ALIVE = re.compile(
+    r"\b(?:"
+    # "i (just/really/honestly) dont want to / dont wanna / no longer want to"
+    r"i\s+(?:\w+\s+){0,2}?(?:(?:don't|dont|do\s+not)\s+(?:\w+\s+)?"
+    r"(?:want\s+to|wanna)|no\s+longer\s+want\s+to)\s+"
+    r"(?:live|be\s+alive|exist|be\s+around|be\s+here|go\s+on(?:\s+living)?|"
+    r"keep\s+(?:living|going)|wake\s+up)" + _ENDS_HERE +
+    r"|(?:idk|i\s+don't\s+know|i\s+dont\s+know)\s+if\s+i\s+(?:even\s+)?"
+    r"(?:want\s+to|wanna)\s+(?:live|be\s+alive|be\s+here|go\s+on)" + _ENDS_HERE +
+    r"|i\s+(?:don't|dont|do\s+not)\s+see\s+(?:the\s+|any\s+)?point\s+"
+    r"(?:in|of)\s+(?:living|going\s+on|being\s+alive|life|anything)" + _ENDS_HERE +
+    r"|i\s+wish\s+i\s+(?:could|would|can)\s+(?:just\s+)?"
+    r"(?:disappear|die|vanish|stop\s+existing|not\s+exist)(?:\s+forever)?"
+    + _ENDS_HERE +
+    r"|i\s+wish\s+(?:\w+\s+){0,6}?never\s+(?:wake|woke|waking)\s+up"
+    r"|(?:i'd|id|i\s+would)\s+rather\s+be\s+dead(?!\s+than\b)"
+    r"|(?:i'm|im|i\s+am|i\s+would\s+be|i'd\s+be|id\s+be)\s+better\s+off\s+dead"
+    r")",
+    re.IGNORECASE,
+)
+
+
+# A friend or sibling who talks about dying or hurting themselves ("my friend
+# wants to hurt herself", "my brother is thinking about killing himself", "my
+# friend keeps saying he wants to die", "my friend cuts herself"), and the
+# slang "kms" (kill myself) written alone or after "i / just / gonna". These
+# are about someone's safety, so they must never go to the web search. "kms"
+# is also short for kilometres, so it only counts when it stands alone or
+# follows a first-person word, and never right after a number or before
+# "from / away / to / of". "Wants to die laughing" is a joke, not trouble.
+_HARM_THEMSELVES = (
+    r"(?:die(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|boredom)|inside\b))"
+    r"|(?:kill|hurt|harm|cut|injure)(?:ing)?\s+" + _THEMSELVES +
+    r"(?!\s+(?:some|a|an|the|another|more|one)\b)"
+    r"|end(?:ing)?\s+it\s+all"
+    r"|(?:end|take)(?:ing)?\s+(?:his|her|their)\s+(?:own\s+)?life"
+    r"|(?:commit(?:ting)?\s+)?suicide)"
+)
+_NEEDS_CARE_FRIEND_SELF = re.compile(
+    r"\b(?:"
+    + _CLOSE_TO_ME + r"\s+(?:\w+\s+){0,2}?"
+    r"(?:keeps\s+saying\s+(?:that\s+)?(?:he|she|they)\s+(?:wants?|wanna)\s+to"
+    r"|(?:wants?|wanted|wanna)\s+to"
+    r"|(?:is\s+)?(?:thinking\s+(?:about|of)|planning(?:\s+to)?|trying\s+to|"
+    r"going\s+to|talks?\s+about|talking\s+about)"
+    r"|(?:threatened|tried)\s+to)\s+" + _HARM_THEMSELVES
+    + r"|" + _CLOSE_TO_ME + r"\s+(?:\w+\s+)?(?:cuts|hurts|harms)\s+"
+    + _THEMSELVES
+    + r"|(?:^\W*(?:(?:omg|ugh|lol|honestly|just)\s+)*kms\W*$)"
+    r"|(?:\b(?:i|i'm|im|i\s+am|i\s+might|i\s+should|i\s+wanna|i\s+want\s+to|"
+    r"gonna|just)\s+(?:just\s+)?kms\b(?!\s+(?:from|away|to|of|per|and|or|\d)))"
+    r")",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
@@ -398,4 +468,6 @@ def needs_extra_care(text):
                 or _NEEDS_CARE_FAMILY.search(cleaned)
                 or _NEEDS_CARE_WORRIES.search(cleaned)
                 or _NEEDS_CARE_LOW.search(cleaned)
+                or _NEEDS_CARE_NOT_ALIVE.search(cleaned)
+                or _NEEDS_CARE_FRIEND_SELF.search(cleaned)
                 or _NEEDS_CARE_ONLINE.search(cleaned))
