@@ -73,9 +73,9 @@ def make(description="a friendly dragon", *, request_verdict="ok",
     ("Draw me a friendly dragon!", "a friendly dragon"),
     ("create a picture of a volcano erupting", "a volcano erupting"),
     ("Please make an image of the water cycle.", "the water cycle"),
-    ("can you generate a cartoon of a robot teacher", "a robot teacher"),
+    ("can you generate a cartoon of a robot teacher", "a cartoon of a robot teacher"),
     ("show me a picture of the solar system", "the solar system"),
-    ("make a poster about recycling", "recycling"),
+    ("make a poster about recycling", "a poster about recycling"),
     ("I want you to paint a sunset over the sea", "a sunset over the sea"),
     ("Create a nice drawing of a lion", "a lion"),
 ])
@@ -189,6 +189,32 @@ def test_a_drawing_that_also_asks_for_an_answer_goes_to_the_normal_chat(text):
 ])
 def test_ordinary_drawings_with_and_are_still_drawn(text, expected):
     assert find_picture_request(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    # The kind of picture asked for stays in the idea.
+    ("design a logo for my club", "a logo for my club"),
+    ("draw the logo of my school", "the logo of my school"),
+    ("make me a funny cartoon of a cat please", "a funny cartoon of a cat"),
+    ("make an awesome poster about the ocean", "an awesome poster about the ocean"),
+    ("Make a school logo for my robotics club", "a school logo for my robotics club"),
+    ("draw a portrait of a king", "a portrait of a king"),
+    ("make a wallpaper with a dragon", "a wallpaper with a dragon"),
+    ("create a painting of a sunset", "a painting of a sunset"),
+    ("make posters about space", "posters about space"),
+    # Plain picture words say nothing extra, so they are still left out.
+    ("create an image of the water cycle", "the water cycle"),
+    ("Create a nice drawing of a lion", "a lion"),
+    ("make an illustration of a frog", "a frog"),
+    ("take a photo of a bird", None),
+    ("make a photo of a bird", "a bird"),
+])
+def test_the_kind_of_picture_asked_for_is_kept(text, expected):
+    assert find_picture_request(text) == expected
+
+
+def test_a_poster_that_also_asks_for_an_answer_goes_to_the_normal_chat():
+    assert find_picture_request("make a poster for my cat and tell me its name") is None
 
 
 def test_long_descriptions_are_cut():

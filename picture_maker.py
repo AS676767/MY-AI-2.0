@@ -112,9 +112,17 @@ _GIVE = r"(?:show|give|get)\s+(?:me|us)"
 
 _WITH_NOUN = re.compile(
     _LEAD + r"(?:" + _VERBS + r"|" + _GIVE + r")\s+(?:(?:me|us)\s+)?"
-    r"(?:(?:a|an|the|some|one|another|new)\s+)?(?:[\w'-]+\s+){0,3}?"
-    + _NOUNS + r"s?\s+(?:of|showing|with|about|for)\s+(?P<what>.+)$",
+    r"(?:(?P<art>a|an|the|some|one|another|new)\s+)?"
+    r"(?P<adj>(?:[\w'-]+\s+){0,3}?)"
+    r"(?P<noun>" + _NOUNS + r"s?)\s+"
+    r"(?P<link>of|showing|with|about|for)\s+(?P<what>.+)$",
     re.IGNORECASE | re.DOTALL)
+
+# What KIND of picture was asked for matters: "a logo for my club" is not the
+# same as "my club". For these the kind (and any words just before it, such as
+# "funny" or "school") stays in the idea. A plain "picture", "image", "drawing"
+# or "photo" says nothing more than "draw", so those are left out.
+_STYLE_NOUNS = {"logo", "poster", "wallpaper", "cartoon", "portrait", "painting"}
 
 _DRAW_THING = re.compile(
     _LEAD + r"(?P<verb>draw|paint|sketch|illustrate)\s+(?:(?:me|us)\s+)?"
@@ -232,7 +240,31 @@ def find_picture_request(prompt):
     if _ALSO_ASKS.search(match.group("what")):
         return None
     what = clean_description(_without_polite_tail(match.group("what")))
-    return what or None
+    if not what:
+        return None
+    if "noun" in match.groupdict() and match.group("noun"):
+        idea = _with_picture_kind(match, what)
+        return clean_description(idea) or None
+    return what
+
+
+def _with_picture_kind(match, what):
+    """`what`, with "a logo for", "a poster about"... in front if it was asked for."""
+    noun = match.group("noun").lower()
+    if noun not in _STYLE_NOUNS and noun.rstrip("s") not in _STYLE_NOUNS:
+        return what
+    adjectives = " ".join((match.group("adj") or "").split())
+    kind = (adjectives + " " + noun).strip()
+    article = (match.group("art") or "").lower()
+    plural = noun.endswith("s") and noun not in _STYLE_NOUNS
+    if article == "the" or (plural and article == "some"):
+        start = article
+    elif plural:
+        start = ""
+    else:
+        start = "an" if kind[:1] in "aeiou" else "a"
+    return " ".join(part for part in (
+        start, kind, match.group("link").lower(), what) if part)
 
 
 # ---------- the key ----------
