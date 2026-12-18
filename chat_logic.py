@@ -441,6 +441,38 @@ _SMALL_TALK = {
     "sorry", "i'm sorry", "im sorry", "i am sorry", "oops", "whoops",
     "no worries", "all good", "it's ok", "it's okay", "its ok", "its okay",
     "i'm bored", "im bored", "i am bored",
+    # Opening lines before the real question ("a" and "my" are dropped as
+    # filler, so "I have a question" is "i have question"), a bare request for
+    # homework help, a compliment or a reaction, "is anyone there?" and a
+    # test message. None of these has anything to look up; the real question
+    # comes next. "i have a question about volcanoes" has real words in it, so
+    # it is still searched. A bare "yes" or "no" is NOT here: it answers a
+    # question MY AI just asked.
+    "i have question", "i have quick question", "i have another question",
+    "i have one question", "i have more questions", "i have questions",
+    "i have few questions", "i got question", "can i ask question",
+    "can i ask you question", "can i ask something", "can i ask you something",
+    "may i ask question", "may i ask something", "i want to ask question",
+    "i want to ask you something", "i need to ask question",
+    "quick question", "one question", "another question", "question",
+    "i need help with homework", "need help with homework",
+    "help with homework", "help me with homework", "can you help me with homework",
+    "i need homework help", "need homework help",
+    "i need help with schoolwork", "i need help with school",
+    "you are awesome", "you're awesome", "youre awesome", "you are great",
+    "you're great", "youre great", "you are the best", "you're the best",
+    "youre the best", "you are smart", "you're smart", "youre smart",
+    "you are amazing", "you're amazing", "youre amazing", "you are helpful",
+    "you're helpful", "youre helpful", "you rock", "love it", "i love it",
+    "i like it", "that's cool", "thats cool", "that is cool",
+    "that's awesome", "thats awesome", "that is awesome", "that's great",
+    "thats great", "that's amazing", "thats amazing", "that's interesting",
+    "thats interesting", "interesting", "that's funny", "thats funny",
+    "anyone", "anybody", "is anyone", "is anybody", "anyone here",
+    "anybody here", "is anyone here", "is anybody here", "are you here",
+    "are you still here", "you here",
+    "test", "testing", "test test", "testing testing", "test 123",
+    "testing 123", "testing 1 2 3", "k", "kk", "okie", "alr", "aight",
 }
 
 # "Thanks for the help" / "thank you for helping me" / "thanks for your
@@ -504,7 +536,7 @@ def _is_run_of_small_talk(words):
     """
     reachable = [True] + [False] * len(words)   # reachable[i]: words[:i] fit
     for end in range(1, len(words) + 1):
-        for start in range(max(0, end - 5), end):   # the longest phrase: 5 words
+        for start in range(max(0, end - 6), end):   # the longest phrase: 6 words
             if reachable[start] and " ".join(words[start:end]) in _SMALL_TALK:
                 reachable[end] = True
                 break
