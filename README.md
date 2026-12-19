@@ -88,7 +88,7 @@ Open **⚙️ Settings** at the bottom of the sidebar and use the **🌙 Dark mo
 
 ## Settings menu
 
-The sidebar keeps **New Chat** and the recent conversations. Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
+The sidebar keeps **New Chat** and the recent conversations. Opening a past conversation brings back the book, web page or picture it was about (the 5 newest chats keep theirs; this lasts for the visit only). Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
 
 ## When a student is in trouble
 
