@@ -14,6 +14,7 @@ from web_reader import (
     open_page_for_students,
     page_header,
     stream_with_page_notes,
+    typed_web_address,
 )
 
 ARTICLE = (
@@ -603,3 +604,25 @@ def test_extract_urls_does_not_invent_addresses_from_other_text():
     assert extract_urls("mail me@www.example.com") == []
     assert extract_urls("go to www. now") == []
     assert extract_urls("www.localhost") == []
+
+
+@pytest.mark.parametrize("typed, expected", [
+    ("https://example.com/a?b=1", "https://example.com/a?b=1"),
+    ("www.bbc.co.uk/news", "https://www.bbc.co.uk/news"),
+    ("nasa.gov", "https://nasa.gov"),
+    ("  NASA.gov/history.  ", "https://NASA.gov/history"),
+    ("bbc.co.uk/news/science", "https://bbc.co.uk/news/science"),
+    ("<kids.nationalgeographic.com>", "https://kids.nationalgeographic.com"),
+    ("example.com:8080/page", "https://example.com:8080/page"),
+])
+def test_typed_web_address_accepts_plain_addresses(typed, expected):
+    assert typed_web_address(typed) == expected
+
+
+@pytest.mark.parametrize("typed", [
+    "", "   ", None, "just words", "volcano", "localhost", "my notes.txt",
+    "notes.txt", "homework.docx", "main.py", "name@example.com",
+    "1.2.3.4", "what is nasa.gov", "hello.", "nasa .gov",
+])
+def test_typed_web_address_rejects_things_that_are_not_websites(typed):
+    assert typed_web_address(typed) is None

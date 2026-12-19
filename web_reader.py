@@ -128,6 +128,42 @@ def extract_urls(text):
     return urls
 
 
+# A typed address with no "https://" or "www.": "nasa.gov", "bbc.co.uk/news".
+_TYPED_ADDRESS = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}"
+    r"(?::\d{1,5})?(?:[/?#]\S*)?$",
+    re.IGNORECASE)
+# File names such as "notes.txt" look like addresses but are not websites.
+_FILE_ENDINGS = {
+    "txt", "pdf", "doc", "docx", "epub", "png", "jpg", "jpeg", "webp", "gif",
+    "py", "js", "html", "htm", "css", "csv", "md", "zip", "exe", "json",
+}
+
+
+def typed_web_address(text):
+    """The web address a student typed into the "Analyze a website" box.
+
+    A full link or "www..." address is found as in the chat. Because the box is
+    only for web addresses, a plain "nasa.gov" or "bbc.co.uk/news" is accepted
+    too (it gets "https://"). Anything with spaces, an e-mail address, a file
+    name or a word with no dot gives None. The address is still checked
+    (public address only, robots.txt, student check) when the page is opened.
+    """
+    found = extract_urls(text)
+    if found:
+        return found[0]
+    word = (text or "").strip().strip("<>\"'`“”‘’«»")
+    word = _trim_trailing_punctuation(word)
+    if not word or "@" in word or re.search(r"\s", word):
+        return None
+    if not _TYPED_ADDRESS.match(word):
+        return None
+    host = re.split(r"[/:?#]", word, maxsplit=1)[0]
+    if host.rsplit(".", 1)[-1].lower() in _FILE_ENDINGS:
+        return None
+    return "https://" + word
+
+
 # ---------- keeping the fetch safe ----------
 
 def _public_addresses(host):

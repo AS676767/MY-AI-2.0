@@ -48,6 +48,21 @@ WELLBEING_RULES = (
     "the messages (do not delete them), and to tell a parent, guardian, "
     "teacher or school counselor right away. Don't ask for details of what "
     "was in the pictures.\n"
+    "- The same goes for a student who says they hate their body, feel fat "
+    "or ugly, skip meals, stopped eating or make themselves throw up, or "
+    "who asks how to lose weight very fast. Never give diet numbers, "
+    "calorie targets, or tips for losing weight fast, skipping meals or "
+    "throwing up. Say kindly that bodies come in all shapes and sizes, "
+    "that growing bodies and brains need enough food, and encourage them "
+    "to talk to a parent, a school nurse or a doctor.\n"
+    "- The same goes for a student who says someone offered them or "
+    "pressured them to try vaping, smoking, alcohol or drugs, or that a "
+    "parent or other grown-up at home drinks too much or is drunk and they "
+    "are scared, or that they keep having panic attacks. Say first that it "
+    "is okay to say no (or to feel scared) and that it is not their fault, "
+    "offer one short, easy thing they could say, never give instructions "
+    "for using or getting these things, and encourage them to tell a "
+    "trusted adult.\n"
     "- Tell them they are not alone, that what they feel matters, and that "
     "they deserve help. Encourage them to talk to a trusted adult right now "
     "(a parent or guardian, a teacher, or a school counselor).\n"
@@ -454,6 +469,100 @@ _NEEDS_CARE_FRIEND_SELF = re.compile(
 )
 
 
+# Body and eating worries, being offered vapes / alcohol / drugs, scary
+# messages and photo threats online, being scared of a grown-up at home or a
+# grown-up who is drunk, and panic attacks. All of these are private (and the
+# prompt rules above ask for a kind, careful answer with no diet numbers or
+# how-to details), so they are never sent to the web search or to Gemini. A
+# school question ("what is anorexia?", "what is a panic attack?", "what
+# should I do if someone offers me a vape?") and everyday uses of the same
+# words ("I stopped eating meat", "my dad drinks a lot of coffee") are
+# searched as usual.
+_BODY_WORD = r"(?:body|face|weight|legs?|stomach|belly|thighs?|arms?|looks)"
+_MEAL = r"(?:lunch|dinner|breakfast|meals?|food)"
+_SUBSTANCE = (
+    r"(?:vapes?|vaping|e-?cigarettes?|cigarettes?|alcohol|beer|vodka|weed|"
+    r"marijuana|edibles|drugs?)"
+)
+_HOME_GROWNUP = (
+    r"(?:dad|mom|mum|father|mother|stepdad|stepmom|stepfather|stepmother|"
+    r"uncle|aunt|parents?|grandpa|grandfather|grandma|grandmother|brother|"
+    r"sister|teacher|coach|babysitter|neighbou?r|boyfriend|girlfriend)"
+)
+# "if a friend offered me beer, what would I say?" is a what-if question.
+_NOT_A_WHAT_IF_THEN_A_PERSON = (
+    r"(?<!if\s)(?<!if\sa\s)(?<!if\san\s)(?<!if\smy\s)(?<!if\sour\s)"
+    r"(?<!when\s)(?<!when\sa\s)(?<!when\smy\s)(?<!whenever\s)"
+    r"(?<!whenever\sa\s)(?<!whenever\smy\s)"
+)
+_STRANGER_ONLINE = (
+    r"(?:someone|somebody|an?\s+(?:\w+\s+){0,2}?(?:stranger|man|guy|adult|"
+    r"person|user|gamer))"
+)
+_NEEDS_CARE_BODY_AND_PRESSURE = re.compile(
+    r"\b(?:"
+    # feeling fat or ugly, hating one's body
+    r"i(?:'m|m|\s+am|\s+feel|\s+look)\s+(?:so\s+|really\s+|too\s+|very\s+)?"
+    r"(?:fat|ugly|disgusting)" + _END_OF_SENTENCE
+    + r"|i\s+hate\s+(?:my\s+" + _BODY_WORD + r"|the\s+way\s+i\s+look"
+    r"|how\s+i\s+look)"
+    # not eating, on purpose
+    r"|(?:i\s+)?(?:don't|dont|do\s+not)\s+want\s+to\s+eat\s+"
+    r"(?:anything\s+)?(?:anymore|any\s+more|at\s+all)"
+    r"|i(?:'ve|\s+have)?\s+(?:stopped|quit)\s+eating(?:\s+" + _MEAL + r")?"
+    + _END_OF_SENTENCE
+    + r"|i\s+(?:keep\s+|always\s+)skipp?(?:ing|ed)?\s+(?:my\s+)?" + _MEAL
+    + r"|i\s+skipp?(?:ed)?\s+(?:my\s+)?" + _MEAL + r"\s+(?:every\s+"
+    r"(?:day|night)|on\s+purpose|so\s+i\s+(?:don't|can)|to\s+(?:lose|stay|be)"
+    r"|because\s+i\s+(?:hate|feel|think|am|'m))"
+    r"|(?:make|making|made|force|forcing|forced)\s+myself\s+"
+    r"(?:throw\s+up|puke|vomit|sick)"
+    r"|(?:throw|threw|throwing)\s+up\s+(?:on\s+purpose|after\s+"
+    r"(?:i\s+eat|eating|meals|lunch|dinner))"
+    r"|starv(?:e|ing)\s+myself"
+    r"|i\s+(?:want|need|wanna|have)\s+to\s+(?:be|get|look)\s+"
+    r"(?:skinny|skinnier|thinner)"
+    r"|how\s+(?:can|do|could|to)\s+(?:i\s+)?lose\s+(?:weight|belly\s+fat|"
+    r"\d+\s+(?:pounds|lbs|kg|kilos))\s+(?:really\s+|very\s+)?(?:fast|quickly"
+    r"|in\s+(?:a|one|1|\d+)\s+(?:day|week|days|weeks))"
+    # offered or pressured to try vapes, alcohol or drugs
+    r"|" + _NOT_A_WHAT_IF_THEN_A_PERSON + r"(?:someone|somebody|kids?|boys?|girls?|people|"
+    r"classmates?|friends?|(?:my|our)\s+(?:\w+\s+)?(?:friends?|classmates?|"
+    r"boyfriend|girlfriend|cousin|uncle)|an?\s+(?:\w+\s+){0,2}?(?:stranger|"
+    r"man|guy|boy|girl|adult)|he|she|they)\s+(?:\w+\s+){0,2}?"
+    r"(?:offered|offers|gave|gives|handed|passed|keeps\s+offering|"
+    r"kept\s+offering)\s+me\s+(?:a\s+|an\s+|some\s+|the\s+)?(?:\w+\s+)?"
+    + _SUBSTANCE + r"(?!\s+(?:tests?|education|free|awareness|safety|laws?))"
+    # scary messages and photo threats online
+    + r"|" + _NOT_A_WHAT_IF + _STRANGER_ONLINE
+    + r"\s+(?:\w+\s+){0,3}?(?:sent|texted|messaged|dm'?d|showed)\s+me\s+"
+    r"(?:a\s+|an\s+)?(?:weird|scary|creepy|strange|rude|gross|nasty|"
+    r"disturbing)\s+(?:\w+\s+)?(?:pictures?|photos?|pics?|videos?|messages?|"
+    r"texts?|links?)"
+    r"|" + _NOT_A_WHAT_IF + r"(?:someone|somebody|an?\s+(?:\w+\s+){0,2}?"
+    r"(?:stranger|man|guy|adult|person|user)|he|she|they)(?:'ll|\s+(?:\w+\s+)"
+    r"{0,2}?(?:will|would|gonna|going\s+to))\s+(?:share|post|leak|send|show)"
+    r"\s+(?:\w+\s+){0,2}?(?:my|those|these)\s+(?:\w+\s+)?(?:pictures?|"
+    r"photos?|pics?|nudes?|videos?|screenshots?)"
+    r"|(?:shared|posted|leaked)\s+my\s+(?:private|nude|naked|embarrassing)\s+"
+    r"(?:pictures?|photos?|pics?|videos?)"
+    # scared of a grown-up, a drunk grown-up
+    r"|i(?:'m|m|\s+am)\s+(?:so\s+|really\s+|very\s+)?(?:scared|afraid|"
+    r"terrified|frightened)\s+(?:of|to\s+be\s+(?:alone\s+)?with)\s+"
+    r"(?:my|our)\s+(?:\w+\s+)?" + _HOME_GROWNUP
+    + r"|(?:my|our)\s+(?:\w+\s+)?(?:dad|mom|mum|father|mother|stepdad|"
+    r"stepmom|parents?|uncle|aunt)\s+(?:(?:is|are|was|were|gets|get|got)\s+"
+    r"(?:\w+\s+)?drunk|drinks?\s+too\s+much|drinks?\s+a\s+lot(?!\s+of\s+"
+    r"(?:water|milk|juice|coffee|tea|soda|coke|pop|lemonade)))"
+    # panic attacks
+    r"|(?:i\s+(?:\w+\s+){0,2}?(?:have|had|get|got|having|keep\s+having)|"
+    r"(?:i'm|im|i\s+am)\s+having)\s+(?:a\s+|an\s+|these\s+|bad\s+)?"
+    r"panic\s+attacks?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def needs_extra_care(text):
     """True when a message sounds like a student in trouble.
 
@@ -470,4 +579,5 @@ def needs_extra_care(text):
                 or _NEEDS_CARE_LOW.search(cleaned)
                 or _NEEDS_CARE_NOT_ALIVE.search(cleaned)
                 or _NEEDS_CARE_FRIEND_SELF.search(cleaned)
-                or _NEEDS_CARE_ONLINE.search(cleaned))
+                or _NEEDS_CARE_ONLINE.search(cleaned)
+                or _NEEDS_CARE_BODY_AND_PRESSURE.search(cleaned))
