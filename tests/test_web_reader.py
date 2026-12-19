@@ -136,6 +136,33 @@ def test_public_address_is_public():
     assert web_reader._host_is_public("8.8.8.8") is True
 
 
+@pytest.mark.parametrize("host", [
+    "::ffff:127.0.0.1",        # IPv4 inside IPv6 (mapped)
+    "::ffff:169.254.169.254",
+    "64:ff9b::7f00:1",         # 127.0.0.1 through a NAT64 gateway
+    "64:ff9b::a9fe:a9fe",      # 169.254.169.254 through NAT64
+    "64:ff9b::a00:1",          # 10.0.0.1 through NAT64
+    "::127.0.0.1",             # old IPv4-compatible form
+    "2002:7f00:1::",           # 6to4 wrapper around 127.0.0.1
+    "fec0::1",                 # old site-local private range
+    "[64:ff9b::7f00:1]",       # same, written the way a web address does
+])
+def test_internal_addresses_hidden_inside_ipv6_are_not_public(host):
+    assert web_reader._host_is_public(host) is False
+
+
+def test_public_address_hidden_inside_ipv6_is_still_public():
+    assert web_reader._host_is_public("::ffff:8.8.8.8") is True
+    assert web_reader._host_is_public("64:ff9b::808:808") is True
+    assert web_reader._host_is_public("2606:4700:4700::1111") is True
+
+
+def test_hostname_resolving_to_hidden_internal_address_is_not_public():
+    with patch("web_reader.socket.getaddrinfo",
+               return_value=[(10, 1, 6, "", ("64:ff9b::7f00:1", 0, 0, 0))]):
+        assert web_reader._host_is_public("sneaky.example.com") is False
+
+
 def test_hostname_pointing_inside_is_not_public():
     with patch("web_reader.socket.getaddrinfo",
                return_value=[(2, 1, 6, "", ("10.1.2.3", 0))]):

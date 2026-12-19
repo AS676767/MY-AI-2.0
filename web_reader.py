@@ -166,11 +166,40 @@ def typed_web_address(text):
 
 # ---------- keeping the fetch safe ----------
 
+# IPv6 ways of writing an IPv4 address inside an IPv6 one. Python's
+# `is_global` calls some of them public even when the IPv4 address inside is
+# an internal one (64:ff9b::7f00:1 is "127.0.0.1" seen through a NAT64
+# gateway), so they are looked at separately.
+_NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+_IPV4_COMPATIBLE = ipaddress.ip_network("::/96")        # old, unused form
+_SITE_LOCAL = ipaddress.ip_network("fec0::/10")         # old private range
+_SIX_TO_FOUR = ipaddress.ip_network("2002::/16")        # IPv4 hidden inside
+
+
+def _is_public_ip(address):
+    """True only for an ordinary public internet address.
+
+    Stricter than ``is_global`` for IPv6 addresses that hide an IPv4 address
+    (IPv4-mapped, NAT64, IPv4-compatible and 6to4) or use old private ranges.
+    """
+    if address.version == 4:
+        return address.is_global
+    if address.ipv4_mapped is not None:
+        return address.ipv4_mapped.is_global
+    if address in _NAT64_PREFIX:
+        inner = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        return inner.is_global
+    if (address in _IPV4_COMPATIBLE or address in _SITE_LOCAL
+            or address in _SIX_TO_FOUR):
+        return False
+    return address.is_global
+
+
 def _public_addresses(host):
     """The addresses `host` points to, or [] unless ALL of them are public."""
     try:
         literal = ipaddress.ip_address(host.strip("[]"))
-        return [str(literal)] if literal.is_global else []
+        return [str(literal)] if _is_public_ip(literal) else []
     except ValueError:
         pass
     try:
@@ -181,7 +210,7 @@ def _public_addresses(host):
     for info in infos:
         address = info[4][0].split("%")[0]
         try:
-            if not ipaddress.ip_address(address).is_global:
+            if not _is_public_ip(ipaddress.ip_address(address)):
                 return []
         except ValueError:
             return []
