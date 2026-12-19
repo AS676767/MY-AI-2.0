@@ -88,7 +88,7 @@ Open **⚙️ Settings** at the bottom of the sidebar and use the **🌙 Dark mo
 
 ## Settings menu
 
-The sidebar keeps **New Chat** and the recent conversations. Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
+The sidebar keeps **New Chat** and the recent conversations. Opening a past conversation brings back the book, web page or picture it was about (the 5 newest chats keep theirs; this lasts for the visit only). Everything less needed (dark mode, **Clear Current Chat**, status notes) is inside **⚙️ Settings**.
 
 ## When a student is in trouble
 
@@ -96,7 +96,7 @@ If a student says they want to hurt themselves, that someone is hurting or bully
 
 ## Analyze a website
 
-Paste a link in the chat (or open **🔗 Analyze a website** above the chat) and MY AI reads the page and summarizes it, then keeps answering follow-up questions about it for the rest of the chat.
+Paste a link in the chat (or open **🔗 Analyze a website** above the chat; the box also accepts a plain address such as `nasa.gov`) and MY AI reads the page and summarizes it, then keeps answering follow-up questions about it for the rest of the chat.
 
 - Works for any public page, not only the approved sources. If the site isn't on the approved list, the answer says so.
 - Before anything is summarized, a separate model call checks that the page is suitable for students. If it isn't (or the check can't be done), MY AI politely says it can't help with that website and does not show anything from it.

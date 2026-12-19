@@ -14,6 +14,7 @@ from web_reader import (
     open_page_for_students,
     page_header,
     stream_with_page_notes,
+    typed_web_address,
 )
 
 ARTICLE = (
@@ -133,6 +134,33 @@ def test_private_addresses_are_not_public(host):
 
 def test_public_address_is_public():
     assert web_reader._host_is_public("8.8.8.8") is True
+
+
+@pytest.mark.parametrize("host", [
+    "::ffff:127.0.0.1",        # IPv4 inside IPv6 (mapped)
+    "::ffff:169.254.169.254",
+    "64:ff9b::7f00:1",         # 127.0.0.1 through a NAT64 gateway
+    "64:ff9b::a9fe:a9fe",      # 169.254.169.254 through NAT64
+    "64:ff9b::a00:1",          # 10.0.0.1 through NAT64
+    "::127.0.0.1",             # old IPv4-compatible form
+    "2002:7f00:1::",           # 6to4 wrapper around 127.0.0.1
+    "fec0::1",                 # old site-local private range
+    "[64:ff9b::7f00:1]",       # same, written the way a web address does
+])
+def test_internal_addresses_hidden_inside_ipv6_are_not_public(host):
+    assert web_reader._host_is_public(host) is False
+
+
+def test_public_address_hidden_inside_ipv6_is_still_public():
+    assert web_reader._host_is_public("::ffff:8.8.8.8") is True
+    assert web_reader._host_is_public("64:ff9b::808:808") is True
+    assert web_reader._host_is_public("2606:4700:4700::1111") is True
+
+
+def test_hostname_resolving_to_hidden_internal_address_is_not_public():
+    with patch("web_reader.socket.getaddrinfo",
+               return_value=[(10, 1, 6, "", ("64:ff9b::7f00:1", 0, 0, 0))]):
+        assert web_reader._host_is_public("sneaky.example.com") is False
 
 
 def test_hostname_pointing_inside_is_not_public():
@@ -603,3 +631,25 @@ def test_extract_urls_does_not_invent_addresses_from_other_text():
     assert extract_urls("mail me@www.example.com") == []
     assert extract_urls("go to www. now") == []
     assert extract_urls("www.localhost") == []
+
+
+@pytest.mark.parametrize("typed, expected", [
+    ("https://example.com/a?b=1", "https://example.com/a?b=1"),
+    ("www.bbc.co.uk/news", "https://www.bbc.co.uk/news"),
+    ("nasa.gov", "https://nasa.gov"),
+    ("  NASA.gov/history.  ", "https://NASA.gov/history"),
+    ("bbc.co.uk/news/science", "https://bbc.co.uk/news/science"),
+    ("<kids.nationalgeographic.com>", "https://kids.nationalgeographic.com"),
+    ("example.com:8080/page", "https://example.com:8080/page"),
+])
+def test_typed_web_address_accepts_plain_addresses(typed, expected):
+    assert typed_web_address(typed) == expected
+
+
+@pytest.mark.parametrize("typed", [
+    "", "   ", None, "just words", "volcano", "localhost", "my notes.txt",
+    "notes.txt", "homework.docx", "main.py", "name@example.com",
+    "1.2.3.4", "what is nasa.gov", "hello.", "nasa .gov",
+])
+def test_typed_web_address_rejects_things_that_are_not_websites(typed):
+    assert typed_web_address(typed) is None
