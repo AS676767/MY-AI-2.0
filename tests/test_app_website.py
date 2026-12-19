@@ -119,6 +119,15 @@ def test_analyze_a_website_box_starts_the_same_flow():
     assert "Here is the summary." in all_text(app)
 
 
+def test_box_accepts_a_plain_address_without_https():
+    groq_client = fake_groq("Here is the summary.")
+    app, fetch, check, _ = run(
+        "example.com/volcano", groq_client, use_box=True)
+    assert not app.warning
+    fetch.assert_called_once_with("https://example.com/volcano")
+    assert "Here is the summary." in all_text(app)
+
+
 def test_box_rejects_text_that_is_not_a_link():
     groq_client = fake_groq("x")
     app, fetch, *_ = run("just words", groq_client, use_box=True)

@@ -13,6 +13,17 @@ TITLE_LENGTH = 28
 # discussed) and must not leak into another chat.
 CHAT_CONTEXT_KEYS = ("page_context", "book", "picture", "book_intro_pending")
 
+# The part of that context a saved chat keeps, so reopening a chat about a book
+# (or a page, or a picture) carries on with it. "book_intro_pending" is left
+# out: it only means "say 'Found: ...' with the next answer".
+SAVED_CONTEXT_KEYS = ("page_context", "book", "picture")
+
+# The saved contexts live in a list next to `conversations` (same length, same
+# order). A book can be a few megabytes, so only this many of the newest chats
+# keep theirs; an older chat still reopens, just without its book.
+CONTEXTS_KEY = "conversation_contexts"
+MAX_CHATS_WITH_CONTEXT = 5
+
 # The ＋ menu buttons ask a ready-made question. This is the short name to show
 # for it in the sidebar (set along with "pending_prompt", used once).
 PENDING_TITLE_KEY = "pending_title"
@@ -42,8 +53,38 @@ def conversation_title(conversation):
     return "Chat"
 
 
+def _saved_contexts(state):
+    """The list of saved contexts, one per saved conversation (kept the same
+    length as `conversations`, so an index means the same chat in both)."""
+    conversations = state.get("conversations") or []
+    contexts = state.get(CONTEXTS_KEY)
+    if not isinstance(contexts, list):
+        contexts = []
+    del contexts[len(conversations):]
+    contexts.extend({} for _ in range(len(conversations) - len(contexts)))
+    state[CONTEXTS_KEY] = contexts
+    return contexts
+
+
+def _current_context(state):
+    return {key: state[key] for key in SAVED_CONTEXT_KEYS
+            if state.get(key)}
+
+
+def _trim_saved_contexts(contexts):
+    """Keep the contexts of the newest chats only (they can be large)."""
+    kept = 0
+    for index in reversed(range(len(contexts))):
+        if not contexts[index]:
+            continue
+        kept += 1
+        if kept > MAX_CHATS_WITH_CONTEXT:
+            contexts[index] = {}
+
+
 def save_current_chat(state):
-    """Keep the chat on screen in the saved list (never twice)."""
+    """Keep the chat on screen in the saved list (never twice), together with
+    the book, page or picture it is about."""
     messages = state.get("messages") or []
     if not messages:
         return
@@ -54,6 +95,9 @@ def save_current_chat(state):
     else:
         conversations.append(list(messages))
         state["active_conversation"] = len(conversations) - 1
+    contexts = _saved_contexts(state)
+    contexts[state["active_conversation"]] = _current_context(state)
+    _trim_saved_contexts(contexts)
 
 
 def discard_last_question(state):
@@ -82,6 +126,7 @@ def discard_last_question(state):
             conversations[active] = list(messages)
         else:
             # Nothing is left on screen: the saved copy was only this question.
+            _saved_contexts(state).pop(active)
             conversations.pop(active)
             state["active_conversation"] = None
     return True
@@ -112,6 +157,9 @@ def open_conversation(state, index):
     state["messages"] = list(conversations[index])
     state["active_conversation"] = index
     _clear_chat_context(state)
+    # Carry on with the book, page or picture this chat was about.
+    for key, value in _saved_contexts(state)[index].items():
+        state[key] = value
     return True
 
 
@@ -122,6 +170,7 @@ def clear_current_chat(state):
     conversations = state.get("conversations") or []
     if active is not None and 0 <= active < len(conversations):
         # Remove that saved conversation; later indexes shift down by one.
+        _saved_contexts(state).pop(active)
         conversations.pop(active)
     state["messages"] = []
     state["active_conversation"] = None
