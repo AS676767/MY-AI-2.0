@@ -961,3 +961,54 @@ def test_normal_addresses_are_still_approved():
     assert is_approved_url("https://www.nasa.gov./moon", domains)
     assert domain_of("https://www.nasa.gov./moon") == "nasa.gov"
     assert domain_of("https://WWW.NASA.gov/page") == "nasa.gov"
+
+
+# ---- more things students say to MY AI itself ----
+
+ABOUT_MY_AI_AND_SHORTHAND = [
+    "what model are you?", "Which AI are you", "are you chatgpt?",
+    "are you gemini", "Are you Claude?", "are you smart?", "are you alive",
+    "are you a girl?", "are you a boy or a girl", "are you really sentient",
+    "do you have feelings?", "do you have a family", "do you have friends?",
+    "do you sleep", "do you ever get bored", "where do you live?",
+    "where are you from", "how was your day?", "how have you been",
+    "how are you feeling today?", "what are you doing", "what are you up to?",
+    "wyd", "i love you", "I love you so much", "you're funny", "you are so cool",
+    "i'm happy", "im so excited", "I'm tired", "i'm hungry", "i'm back",
+    "np", "brb", "gtg", "nvm", "ttyl", "ikr", "bruh",
+    "bonjour", "Merci!", "gracias", "ciao", "adios", "namaste", "au revoir",
+    "ok brb", "thanks, gtg",
+]
+
+
+@pytest.mark.parametrize("message", ABOUT_MY_AI_AND_SHORTHAND)
+def test_questions_about_my_ai_and_chat_shorthand_are_small_talk(message):
+    assert is_small_talk(message)
+    assert stays_in_plain_chat(message)
+
+
+@pytest.mark.parametrize("message", ABOUT_MY_AI_AND_SHORTHAND)
+def test_questions_about_my_ai_and_shorthand_do_not_use_a_search(message):
+    tavily = MagicMock()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
+    # A real question that only starts like one of them is still searched.
+    "what model of telescope did Galileo use", "are you sure the sun is a star",
+    "do you know how volcanoes form", "do you sleep in winter like a bear",
+    "do you eat plants if you are a herbivore", "where do you find iron ore",
+    "where are you from if you are a cheetah", "how was your day at the Battle of Hastings",
+    "i'm tired of hearing about photosynthesis, what is it",
+    "what are you doing wrong in this equation 2x+3=7",
+    "bonjour means what in english", "gracias in english",
+    # With a book loaded these are about the book, not about MY AI.
+    "what is your favorite character", "do you like this book",
+    "what's your favorite part",
+    # Answers to a question MY AI just asked, or "I'm confused" (a follow-up).
+    "idk", "ready", "i'm confused", "i don't understand",
+])
+def test_those_phrases_inside_a_real_question_are_still_searched(message):
+    assert not is_small_talk(message)
