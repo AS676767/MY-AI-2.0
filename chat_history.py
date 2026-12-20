@@ -7,6 +7,8 @@ that index means reopening a past chat and then leaving it again updates it
 instead of saving a duplicate copy.
 """
 
+import re
+
 TITLE_LENGTH = 28
 
 # Things that belong to one chat only (the page, book or picture being
@@ -51,6 +53,24 @@ def conversation_title(conversation):
                 return text[:TITLE_LENGTH].rstrip() + "…"
             return text
     return "Chat"
+
+
+# Characters that Markdown (which Streamlit uses for button labels) would turn
+# into italics, links, pictures, maths, colours or emoji.
+_MARKDOWN_SPECIALS = re.compile(r"([\\`*_{}\[\]()<>#+\-.!|~$:&])")
+
+
+def sidebar_label(title):
+    """A chat title made safe to put on a sidebar button.
+
+    Streamlit draws a button's text as Markdown, so a student's question such
+    as "what is 2*3*4" showed as "234" (the stars made it italic),
+    "What is $5 + $10?" turned into a formula, snake_case_name lost its
+    underscores and "[click](https://...)" became a link. Every character that
+    Markdown treats as special gets a backslash in front of it, so the title
+    is shown exactly as it was typed. The saved title itself is not changed.
+    """
+    return _MARKDOWN_SPECIALS.sub(r"\\\1", str(title or ""))
 
 
 def _saved_contexts(state):
