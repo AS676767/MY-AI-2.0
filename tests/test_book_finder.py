@@ -559,3 +559,28 @@ def test_more_ways_to_ask_about_a_book_by_name(text, title):
 ])
 def test_other_messages_are_still_not_book_requests(text):
     assert find_book_request(text) is None
+
+
+# Words added after the title ("for my homework", "chapter by chapter") are not
+# part of the title; left in, they stopped the book from being found.
+@pytest.mark.parametrize("text, title", [
+    ("summarize the book The Hobbit for my homework", "The Hobbit"),
+    ("summarise the book Holes, chapter by chapter", "Holes"),
+    ("analyze the book Holes by Louis Sachar for my english class",
+     "Holes by Louis Sachar"),
+    ("explain the book Wonder in simple words", "Wonder"),
+    ("summarize the book Holes briefly for school please", "Holes"),
+    ("summarize the book The Hobbit for my homework, in detail", "The Hobbit"),
+    ("analyze the book Holes for my class presentation", "Holes"),
+    # Real titles that contain the same little words are left alone.
+    ("tell me about the book Waiting for Superman", "Waiting for Superman"),
+    ("review the book A Letter for My Mother", "A Letter for My Mother"),
+    ("analyze the book Brief Answers to the Big Questions",
+     "Brief Answers to the Big Questions"),
+])
+def test_words_after_the_title_are_not_part_of_the_title(text, title):
+    assert find_book_request(text) == title
+
+
+def test_only_a_request_tail_is_not_a_book_request():
+    assert find_book_request("analyze the book chapter by chapter") is None
