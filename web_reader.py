@@ -128,13 +128,78 @@ def extract_urls(text):
     return urls
 
 
+# A typed address with no "https://" or "www.": "nasa.gov", "bbc.co.uk/news".
+_TYPED_ADDRESS = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}"
+    r"(?::\d{1,5})?(?:[/?#]\S*)?$",
+    re.IGNORECASE)
+# File names such as "notes.txt" look like addresses but are not websites.
+_FILE_ENDINGS = {
+    "txt", "pdf", "doc", "docx", "epub", "png", "jpg", "jpeg", "webp", "gif",
+    "py", "js", "html", "htm", "css", "csv", "md", "zip", "exe", "json",
+}
+
+
+def typed_web_address(text):
+    """The web address a student typed into the "Analyze a website" box.
+
+    A full link or "www..." address is found as in the chat. Because the box is
+    only for web addresses, a plain "nasa.gov" or "bbc.co.uk/news" is accepted
+    too (it gets "https://"). Anything with spaces, an e-mail address, a file
+    name or a word with no dot gives None. The address is still checked
+    (public address only, robots.txt, student check) when the page is opened.
+    """
+    found = extract_urls(text)
+    if found:
+        return found[0]
+    word = (text or "").strip().strip("<>\"'`“”‘’«»")
+    word = _trim_trailing_punctuation(word)
+    if not word or "@" in word or re.search(r"\s", word):
+        return None
+    if not _TYPED_ADDRESS.match(word):
+        return None
+    host = re.split(r"[/:?#]", word, maxsplit=1)[0]
+    if host.rsplit(".", 1)[-1].lower() in _FILE_ENDINGS:
+        return None
+    return "https://" + word
+
+
 # ---------- keeping the fetch safe ----------
+
+# IPv6 ways of writing an IPv4 address inside an IPv6 one. Python's
+# `is_global` calls some of them public even when the IPv4 address inside is
+# an internal one (64:ff9b::7f00:1 is "127.0.0.1" seen through a NAT64
+# gateway), so they are looked at separately.
+_NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+_IPV4_COMPATIBLE = ipaddress.ip_network("::/96")        # old, unused form
+_SITE_LOCAL = ipaddress.ip_network("fec0::/10")         # old private range
+_SIX_TO_FOUR = ipaddress.ip_network("2002::/16")        # IPv4 hidden inside
+
+
+def _is_public_ip(address):
+    """True only for an ordinary public internet address.
+
+    Stricter than ``is_global`` for IPv6 addresses that hide an IPv4 address
+    (IPv4-mapped, NAT64, IPv4-compatible and 6to4) or use old private ranges.
+    """
+    if address.version == 4:
+        return address.is_global
+    if address.ipv4_mapped is not None:
+        return address.ipv4_mapped.is_global
+    if address in _NAT64_PREFIX:
+        inner = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        return inner.is_global
+    if (address in _IPV4_COMPATIBLE or address in _SITE_LOCAL
+            or address in _SIX_TO_FOUR):
+        return False
+    return address.is_global
+
 
 def _public_addresses(host):
     """The addresses `host` points to, or [] unless ALL of them are public."""
     try:
         literal = ipaddress.ip_address(host.strip("[]"))
-        return [str(literal)] if literal.is_global else []
+        return [str(literal)] if _is_public_ip(literal) else []
     except ValueError:
         pass
     try:
@@ -145,7 +210,7 @@ def _public_addresses(host):
     for info in infos:
         address = info[4][0].split("%")[0]
         try:
-            if not ipaddress.ip_address(address).is_global:
+            if not _is_public_ip(ipaddress.ip_address(address)):
                 return []
         except ValueError:
             return []

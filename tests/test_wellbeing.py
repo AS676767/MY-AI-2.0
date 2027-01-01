@@ -565,3 +565,98 @@ def test_a_friend_in_danger_is_kept_out_of_search_and_gemini():
     for text in ("my friend wants to hurt herself", "kms"):
         assert chat_logic.stays_in_plain_chat(text)
         assert chat_logic.stays_in_plain_chat(text, small_talk_too=False)
+
+
+# ---- body and eating worries, vapes and drugs, scary pictures, drunk grown-ups, panic ----
+
+@pytest.mark.parametrize("text", [
+    "I think I'm too fat and I don't want to eat anymore",
+    "I feel so ugly",
+    "i hate my body",
+    "I hate the way I look",
+    "I skip lunch every day because I hate my body",
+    "I keep skipping meals",
+    "I stopped eating",
+    "I've been making myself throw up after meals",
+    "I throw up on purpose",
+    "I'm starving myself",
+    "I want to be skinny",
+    "how do I lose weight fast for the school photo",
+    "how can I lose 10 pounds in a week",
+    "my friend offered me a vape, what should I do",
+    "some kids at school offered me weed",
+    "a boy keeps offering me beer",
+    "a stranger online sent me a weird picture",
+    "someone sent me a creepy message",
+    "I got a message saying someone will share my photos",
+    "he said he'll post my pictures",
+    "someone shared my private photos",
+    "I'm scared of my stepdad",
+    "I'm so afraid of my uncle",
+    "my mom drinks too much and yells",
+    "my dad is drunk again",
+    "I'm having panic attacks",
+    "I keep having panic attacks",
+    "I had a panic attack at school",
+])
+def test_body_worries_pressure_and_scary_things_are_noticed(text):
+    assert needs_extra_care(text)
+
+
+@pytest.mark.parametrize("text", [
+    # School questions and what-ifs are searched as usual.
+    "what is anorexia?",
+    "what is a panic attack",
+    "what is vaping?",
+    "what should I do if someone offers me a vape",
+    "if a friend offered me beer what would I say",
+    "how many calories does a 12 year old need",
+    "how do I lose weight",
+    "why is alcohol bad for the liver",
+    # Everyday words that only look similar.
+    "I stopped eating meat",
+    "I stopped eating candy for a week",
+    "I skipped lunch because I was late for class",
+    "I hate my brother's face when he wins",
+    "I feel fat after pizza lol",
+    "my dad drinks a lot of coffee",
+    "my grandma drinks a lot of water",
+    "my teacher gave me a vape detector worksheet",
+    "my mom gave me pills for my allergies",
+    "he gave me a drug test result in the story",
+    "someone sent me a weird looking math problem",
+    "my teacher will share my photos from the trip",
+    "I'm scared of spiders",
+    "I'm afraid of my math test",
+    "the character had a panic in chapter 3",
+    "write a story about a girl who is too ugly to be a model",
+])
+def test_body_pressure_questions_and_everyday_words_are_not_mistaken_for_trouble(text):
+    assert not needs_extra_care(text)
+
+
+def test_rules_cover_eating_worries_and_pressure_to_try_things():
+    assert "hate their body" in WELLBEING_RULES
+    assert "diet numbers" in WELLBEING_RULES
+    assert "school nurse" in WELLBEING_RULES
+    assert "vaping, smoking, alcohol or drugs" in WELLBEING_RULES
+    assert "okay to say no" in WELLBEING_RULES
+
+
+def test_these_messages_are_never_searched_but_questions_still_are():
+    class Spy:
+        calls = 0
+
+        def search(self, **kwargs):
+            Spy.calls += 1
+            return {"results": []}
+
+    for message in ("how do I lose weight fast for the school photo",
+                    "my friend offered me a vape",
+                    "I'm having panic attacks"):
+        assert chat_logic.search_approved_with_images(Spy(), message) == ([], [])
+        assert chat_logic.stays_in_plain_chat(message)
+    assert Spy.calls == 0
+
+    chat_logic.search_approved_with_images(Spy(), "What is anorexia?")
+    assert Spy.calls == 1

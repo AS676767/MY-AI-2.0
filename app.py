@@ -29,6 +29,7 @@ from chat_history import (
     PENDING_TITLE_KEY,
     save_current_chat,
     short_label,
+    sidebar_label,
     start_new_chat,
 )
 from book_finder import (
@@ -68,6 +69,7 @@ from vision_analysis import (
 )
 from web_reader import (
     extract_urls,
+    typed_web_address,
     open_page_for_students,
     page_label,
     stream_with_page_notes,
@@ -190,7 +192,7 @@ def draw_chat_list():
             title = conversation_title(saved_chats[index])
             is_shown = index == shown_chat
             key_kind = "active" if is_shown else "other"
-            if st.button(f"💬 {title}", key=f"chat_item_{key_kind}_{index}",
+            if st.button(f"💬 {sidebar_label(title)}", key=f"chat_item_{key_kind}_{index}",
                          use_container_width=True,
                          help="You are in this chat" if is_shown
                          else "Open this chat"):
@@ -334,18 +336,18 @@ with st.container(key="plus_menu"):
                 label_visibility="collapsed",
             )
             if st.button("Analyze this page"):
-                found = extract_urls(website_url)
-                if found:
+                address = typed_web_address(website_url)
+                if address:
                     st.session_state.pending_prompt = (
                         f"Please summarize this page and explain the main ideas: "
-                        f"{found[0]}"
+                        f"{address}"
                     )
                     st.session_state[PENDING_TITLE_KEY] = short_label(
-                        "🔗", domain_of(found[0]))
+                        "🔗", domain_of(address))
                     st.rerun()
                 else:
-                    st.warning("Please paste a full web address starting with "
-                               "https:// (or www.)")
+                    st.warning("Please type a web address, like "
+                               "https://example.com/article or nasa.gov")
 
         with book_tab:
             st.caption(

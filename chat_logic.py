@@ -473,6 +473,43 @@ _SMALL_TALK = {
     "are you still here", "you here",
     "test", "testing", "test test", "testing testing", "test 123",
     "testing 123", "testing 1 2 3", "k", "kk", "okie", "alr", "aight",
+    # More questions students put to MY AI itself ("a", "ai", "my" and "today"
+    # are dropped as filler, so "are you a girl?" is "are you girl" and "how
+    # are you feeling today?" is "how are you feeling"). Only complete
+    # questions about MY AI are here, never "what is your favorite character"
+    # or "do you like this book": with a book loaded those are about the book.
+    "what model are you", "which model are you", "what ai are you",
+    "which ai are you", "what are you called", "what do they call you",
+    "are you chatgpt", "are you gpt", "are you gemini", "are you claude",
+    "are you siri", "are you alexa", "are you smart", "are you alive",
+    "are you sentient", "are you conscious", "are you happy", "are you busy",
+    "are you tired", "are you ok", "are you okay", "are you boy",
+    "are you girl", "are you man", "are you woman", "are you person",
+    "do you have feelings", "do you have emotions", "do you have friends",
+    "do you have family", "do you have brain", "do you have body",
+    "do you sleep", "do you eat", "do you dream", "do you get tired",
+    "do you get bored", "do you ever sleep", "do you ever get tired",
+    "do you ever get bored", "which are you", "are you boy or girl",
+    "are you girl or boy", "where do you live", "where are you from",
+    "where are you", "how was your day", "how has your day been",
+    "how have you been", "how are you feeling", "what are you doing",
+    "what are you up to", "wyd",
+    # Kind words, and telling MY AI how the student feels right now.
+    "i love you", "love you", "i like you", "you're funny", "youre funny",
+    "you are funny", "you're cool", "youre cool", "you are cool",
+    "you're nice", "youre nice", "you are nice", "you're kind", "youre kind",
+    "you are kind", "you're cute", "youre cute", "you are cute",
+    "i'm happy", "im happy", "i'm excited", "im excited", "i'm tired",
+    "im tired", "i'm hungry", "im hungry", "i'm sleepy", "im sleepy",
+    "i'm back", "im back",
+    # Chat shorthand and greetings or thanks in other languages (written with
+    # English letters). "idk", "yes", "ready" and "i'm confused" are NOT here:
+    # they answer, or ask about, the last thing MY AI said.
+    "np", "brb", "gtg", "g2g", "nvm", "ttyl", "ikr", "bruh",
+    "bonjour", "bonsoir", "salut", "merci", "au revoir", "bonne nuit",
+    "ciao", "adios", "gracias", "de nada", "buenos dias", "buenas noches",
+    "buenas tardes", "hallo", "danke", "guten tag", "namaste", "salaam",
+    "shalom", "konnichiwa", "ni hao", "ola", "oi",
 }
 
 # "Thanks for the help" / "thank you for helping me" / "thanks for your

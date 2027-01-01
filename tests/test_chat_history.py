@@ -11,6 +11,7 @@ from chat_history import (
     discard_last_question,
     open_conversation,
     save_current_chat,
+    sidebar_label,
     start_new_chat,
 )
 
@@ -281,3 +282,38 @@ def test_a_typed_question_never_gets_a_leftover_title():
     first = app.session_state["messages"][0]
     assert "title" not in first
     assert "pending_title" not in app.session_state
+
+
+# ---------------- chat names are shown as typed, not as Markdown ----------------
+
+def test_sidebar_label_escapes_everything_markdown_would_change():
+    assert sidebar_label("What is a cell?") == "What is a cell?"
+    assert sidebar_label("2*3*4") == "2\\*3\\*4"
+    assert sidebar_label("snake_case") == "snake\\_case"
+    assert sidebar_label("$5 + $10") == "\\$5 \\+ \\$10"
+    assert sidebar_label("[click](https://x.example)") == (
+        "\\[click\\]\\(https\\://x\\.example\\)")
+    assert sidebar_label(":red[x]") == "\\:red\\[x\\]"
+    assert sidebar_label("a\\b") == "a\\\\b"
+    assert sidebar_label(None) == ""
+
+
+def test_sidebar_label_does_not_change_the_saved_title():
+    conversation = chat("what is 2*3*4")
+    assert conversation_title(conversation) == "what is 2*3*4"
+
+
+def test_sidebar_shows_a_maths_question_exactly_as_typed():
+    env = {"GROQ_API_KEY": "test"}
+    with patch.dict(os.environ, env, clear=False), \
+         patch("groq.Groq", return_value=fake_groq()):
+        os.environ.pop("TAVILY_API_KEY", None)
+        app = AppTest.from_file(APP_PATH, default_timeout=30)
+        app.run()
+        app.chat_input[0].set_value("what is 2*3*4?").run()
+        assert not app.exception
+        # Streamlit draws the label as Markdown: unescaped, the stars would
+        # make "3" italic and the title would read "what is 234?".
+        assert labels_in_sidebar(app) == ["💬 what is 2\\*3\\*4?"]
+        # The question itself and the saved chat are untouched.
+        assert app.session_state["messages"][0]["content"] == "what is 2*3*4?"
