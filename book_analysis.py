@@ -202,19 +202,27 @@ def find_passages(book, question):
     return _keyword_passages(chunks, question, FALLBACK_PASSAGES)
 
 
+def passage_block(passage):
+    """One piece of the book between its own marker lines. The text and its
+    label come from the (untrusted) book, so neither can fake the end line."""
+    label = chat_logic.neutralize_markers(passage.get("label"))
+    label = f"[{label}] " if label else ""
+    body = chat_logic.neutralize_markers(passage.get("text"))
+    mark = chat_logic.BOOK_PASSAGE
+    return f"<<<{mark}\n{label}{body}\n{mark}>>>"
+
+
 def groq_messages(book, passages, history, question):
     """The Groq request: the best passages plus recent chat."""
-    parts = []
-    for passage in passages:
-        label = f"[{passage['label']}] " if passage.get("label") else ""
-        parts.append(f"{label}{passage['text']}")
+    instructions = BOOK_INSTRUCTIONS.replace(
+        "The book's text is in the first message. It has markers",
+        "Below are the passages of the book that best match the question "
+        "(not the whole book), each one between <<<BOOK PASSAGE and BOOK "
+        "PASSAGE>>> lines. The passages have markers")
     system = (
-        BOOK_INSTRUCTIONS.replace(
-            "The book's text is in the first message.",
-            "Below are the passages of the book that best match the question "
-            "(not the whole book).")
+        instructions
         + f"\n\nBook title: {book['title']}\n\nBOOK PASSAGES:\n"
-        + "\n\n---\n\n".join(parts)
+        + "\n\n".join(passage_block(passage) for passage in passages)
         + "\n\nBecause you only see some passages, say so if the answer may "
           "be in a part you can't see."
     )

@@ -221,3 +221,85 @@ def test_plain_sums_do_not_use_a_search(message):
     assert search_approved_websites(tavily, message) == []
     assert search_approved_with_images(tavily, message) == ([], [])
     tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
+    "half of 50", "what is half of 50?", "what is a quarter of 80",
+    "what's a third of 90", "a tenth of 250", "what is half of (10 + 6)",
+    "double 45", "what is twice 7", "triple 12", "what is treble 4 plus 1",
+    "what is 7 mod 3", "7 modulo 3", "what is 3 to the 4th power",
+    "2 to the 10th power", "what's the remainder of 17 divided by 5",
+    "remainder of 17 divided by 5",
+])
+def test_parts_multiples_remainders_and_powers_in_words_are_sums(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "half of the class", "what is half of", "what is a half of an orange",
+    "half of 50 apples", "a third of the world", "double trouble",
+    "what does double 45 mean", "twice a day", "what is triple A",
+    "3 mod", "mod 3", "what is a mod", "what is the mod of 3",
+    "what is 3 to the 4th power of ten", "the remainder of the book",
+    "what is a remainder", "what is the 4th power",
+])
+def test_those_words_in_real_questions_are_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is half of 50", "double 45", "what is 7 mod 3",
+    "what is 3 to the 4th power",
+])
+def test_these_worded_sums_are_not_searched(message):
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, message) == []
+    tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
+    "what is two plus two", "one plus one", "what is five times six",
+    "twenty five times four", "what is twenty-five plus a hundred",
+    "one hundred divided by four", "what is nine squared",
+    "what is half of fifty", "what is the square root of sixteen",
+    "what is ten thousand times two", "what is 7 times eight",
+])
+def test_sums_written_with_number_words_are_sums(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "add 5 and 6", "what is add 5 to 6", "subtract 3 from 10",
+    "multiply 6 by 7", "divide 20 by 4", "find 12 plus 30",
+    "what is the sum of 12 and 30", "the sum of 1,200 and 30.5",
+    "find the product of 6 and 7", "what is the quotient of 20 and 4",
+    "the difference between 10 and 4", "what is the square of 9",
+    "what is the cube of 3",
+])
+def test_sums_given_as_an_order_or_a_noun_are_sums(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is one", "who is number one", "three little pigs",
+    "two and a half men", "what is five", "one plus",
+    "what is one of them plus two", "add salt to the soup", "add 5",
+    "add 5 apples and 6 pears", "the sum of all angles in a triangle",
+    "the sum of 5", "subtract", "multiply 6 by", "divide the cake by 4",
+    "divide 20 by the number of kids", "what is the square of a number",
+    "the square of the hypotenuse", "the difference between cats and dogs",
+    "what is the difference between 10 and 4 in maths",
+    "the product of photosynthesis", "what is twenty",
+])
+def test_number_words_and_sum_words_in_real_questions_are_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is two plus two", "add 5 and 6", "what is the sum of 12 and 30",
+])
+def test_these_sums_in_words_are_not_searched(message):
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
