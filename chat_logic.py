@@ -688,7 +688,7 @@ def clear_search_cache():
 
 _ARITHMETIC = re.compile(
     r"^(?:(?:what\s+is|what's|whats|how\s+much\s+is|calculate|compute|solve"
-    r"|work\s+out)\s+)?"
+    r"|work\s+out|find)\s+)?"
     r"[\d\s.,+\-*/x×÷^√()%=?]+$")
 
 
@@ -696,12 +696,12 @@ _ARITHMETIC = re.compile(
 # into signs; any other word still makes the message a normal question.
 _WORD_SIGN_TO_SYMBOL = {
     "plus": "+", "minus": "-", "times": "x", "multiplied by": "x",
-    "divided by": "/", "to the power of": "^",
+    "divided by": "/", "to the power of": "^", "mod": "%", "modulo": "%",
 }
 # Only between two numbers, so "times 5" or "what is 5 times" stay questions.
 _WORD_SIGNS = re.compile(
     r"(?<=[\d)])\s+(?:plus|minus|times|multiplied\s+by|divided\s+by"
-    r"|to\s+the\s+power\s+of)\s+(?=[\d(.\-])")
+    r"|to\s+the\s+power\s+of|modulo|mod)\s+(?=[\d(.\-])")
 # "3 squared", "2 cubed": a number straight after a number.
 _SQUARED = re.compile(r"(?<=[\d)])\s+(squared|cubed)\b")
 # "square root of 144", "sqrt 81", "the square root of (4 + 5)": the word is
@@ -712,8 +712,86 @@ _SQUARE_ROOT = re.compile(
 # number comes before it and "of" after it: "what is 25 percent" stays a
 # question about the word).
 _PERCENT_OF = re.compile(r"(?<=[\d)])\s*(?:percent|per\s+cent)\s+(?=of\b)")
+# "half of 50", "a quarter of 80", "a third of 90", "double 45", "twice 7": a
+# part or a multiple of a number that follows straight away. The word only
+# counts when a number (or a bracket) comes next, so "half of the class" and
+# "double trouble" stay normal questions.
+_FRACTION_OF = {
+    "half": "1/2", "a half": "1/2", "a third": "1/3", "a quarter": "1/4",
+    "a fifth": "1/5", "a tenth": "1/10",
+}
+_PART_OF = re.compile(
+    r"\b(half|a\s+half|a\s+third|a\s+quarter|a\s+fifth|a\s+tenth)\s+of\s+"
+    r"(?=[\d(])")
+_MULTIPLE_OF = {"double": "2", "twice": "2", "triple": "3", "treble": "3"}
+_MULTIPLE = re.compile(r"\b(double|twice|triple|treble)\s+(?=[\d(])")
+# "3 to the 4th power", "2 to the 10th power": the same sum as "3 ^ 4".
+_NTH_POWER = re.compile(
+    r"(?<=[\d)])\s+to\s+the\s+(\d+)(?:st|nd|rd|th)\s+power\b")
+# "the remainder of 17 divided by 5" is the sum "17 mod 5".
+_REMAINDER_OF = re.compile(
+    r"(?:\bthe\s+)?\bremainder\s+of\s+(\d+(?:\.\d+)?)\s+divided\s+by\s+")
 # A finished sum asked as "15 plus 27 equals?".
 _TRAILING_EQUALS = re.compile(r"\s+equals?$")
+
+# Numbers spelled out, as a younger student types them: "what is two plus two",
+# "twenty five times four", "a hundred divided by 4". A word is only turned
+# into digits; the message is still only a sum if nothing but digits and maths
+# signs is left afterwards ("what is one of them plus two" stays a question).
+_UNITS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
+    "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+    "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+    "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_BIG = {"hundred": 100, "thousand": 1000}
+_UNIT_WORDS = "|".join(_UNITS)
+# "twenty five" / "twenty-five" (tens, then an optional ones digit).
+_TENS_NUMBER = re.compile(
+    r"\b(" + "|".join(_TENS) + r")(?:[\s-]+(one|two|three|four|five|six|seven"
+    r"|eight|nine))?\b")
+# "a hundred", "one hundred", "a thousand", "two thousand".
+_BIG_NUMBER = re.compile(
+    r"\b(?:a|(" + _UNIT_WORDS + r"))\s+(hundred|thousand)\b")
+_UNIT_NUMBER = re.compile(r"\b(" + _UNIT_WORDS + r")\b")
+
+# A number as it is typed in a sum.
+_NUM = r"\d[\d,]*(?:\.\d+)?"
+# Sums given as an order or as a noun: "add 5 and 6", "subtract 3 from 10",
+# "multiply 6 by 7", "divide 20 by 4", "the sum of 12 and 30", "the product
+# of 6 and 7", "the difference between 10 and 4", "the square of 9". Only
+# when two plain numbers (or one, for a square or cube) follow, so "add salt
+# to the soup" or "the sum of all angles" stay normal questions.
+_ORDER_SUMS = (
+    (re.compile(r"\b(?:add|the\s+sum\s+of)\s+(" + _NUM + r")\s+(?:and|to|with)\s+(" + _NUM + r")"),
+     r"\1 + \2"),
+    (re.compile(r"\bsubtract\s+(" + _NUM + r")\s+from\s+(" + _NUM + r")"),
+     r"\2 - \1"),
+    (re.compile(r"\bthe\s+(?:difference|gap)\s+(?:of|between)\s+(" + _NUM + r")\s+and\s+(" + _NUM + r")"),
+     r"\1 - \2"),
+    (re.compile(r"\b(?:multiply|the\s+product\s+of)\s+(" + _NUM + r")\s+(?:by|and|with)\s+(" + _NUM + r")"),
+     r"\1 x \2"),
+    (re.compile(r"\b(?:divide|the\s+quotient\s+of)\s+(" + _NUM + r")\s+(?:by|and)\s+(" + _NUM + r")"),
+     r"\1 / \2"),
+    (re.compile(r"\bthe\s+square\s+of\s+(" + _NUM + r")"), r"\1 ^ 2"),
+    (re.compile(r"\bthe\s+cube\s+of\s+(" + _NUM + r")"), r"\1 ^ 3"),
+)
+
+
+def _number_words_to_digits(text):
+    """Swap spelled-out numbers ("twenty five", "a hundred", "seven") for
+    digits, so "what is two plus two" can be recognised as the sum 2 + 2."""
+    text = _BIG_NUMBER.sub(
+        lambda m: str((_UNITS[m.group(1)] if m.group(1) else 1)
+                      * _BIG[m.group(2)]), text)
+    text = _TENS_NUMBER.sub(
+        lambda m: str(_TENS[m.group(1)] + (_UNITS[m.group(2)] if m.group(2) else 0)),
+        text)
+    return _UNIT_NUMBER.sub(lambda m: str(_UNITS[m.group(1)]), text)
 
 
 # A date or a span of years looks like a sum to the pattern below, but it is a
@@ -754,16 +832,32 @@ def is_plain_arithmetic(question):
         return False
     # "15 plus 27 equals" is the sum "15 plus 27".
     text = _TRAILING_EQUALS.sub("", text)
+    # "two plus two", "twenty five times four": numbers in words are digits.
+    text = _number_words_to_digits(text)
+    # "add 5 and 6", "the product of 6 and 7", "the square of 9".
+    for pattern, sign in _ORDER_SUMS:
+        text = pattern.sub(sign, text)
     # "3 squared", "2 cubed", "square root of 144" are sums too.
     text = _SQUARED.sub(lambda m: "^2" if m.group(1) == "squared" else "^3", text)
     text = _SQUARE_ROOT.sub("\u221a", text)
     # "25 percent of 200" is the sum "25% of 200".
     text = _PERCENT_OF.sub("% ", text)
+    # "half of 50", "double 45", "3 to the 4th power", "remainder of 17 divided
+    # by 5" are sums too.
+    text = _PART_OF.sub(
+        lambda m: _FRACTION_OF[re.sub(r"\s+", " ", m.group(1))] + " x ", text)
+    text = _MULTIPLE.sub(lambda m: _MULTIPLE_OF[m.group(1)] + " x ", text)
+    text = _NTH_POWER.sub(lambda m: " ^ " + m.group(1), text)
+    text = _REMAINDER_OF.sub(lambda m: m.group(1) + " mod ", text)
     # A sum written in words ("7 times 8", "12 plus 5") is the same sum.
     text = _WORD_SIGNS.sub(lambda m: " " + _WORD_SIGN_TO_SYMBOL[
         re.sub(r"\s+", " ", m.group(0).strip())] + " ", text)
     text = re.sub(r"\bof\b", " ", text)    # "15% of 80"
     if not re.search(r"\d", text) or not re.search(r"[+\-*/x×÷^√%]", text):
+        return False
+    if re.search(r"\d\s+\d", text):
+        # Two numbers side by side with no sign between them ("3 ^ 4 10",
+        # left over from "3 to the 4th power of ten") are not a sum.
         return False
     return bool(_ARITHMETIC.match(text))
 
