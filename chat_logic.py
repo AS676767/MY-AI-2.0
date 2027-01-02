@@ -42,6 +42,9 @@ SHRUNK_ANSWER_TOKENS = 2500     # room for the answer in the smaller request
 SHRUNK_BLOCK_CHARS = 4000       # longest source / page / book block kept
 SHRUNK_MESSAGE_CHARS = 2000     # longest chat message kept
 SHRUNK_HISTORY_MESSAGES = 3     # most chat messages kept
+SHRUNK_PASSAGES = 3             # most pieces of a book kept (spread out)
+SHRUNK_PASSAGE_CHARS = 1500     # longest piece of a book kept
+BOOK_PASSAGE = "BOOK PASSAGE"   # marker name around each piece of a book
 # How "creative" the model's word choice is (0 = most careful, 1 = most
 # varied). This model's built-in setting is 1, which makes it more likely to
 # make facts up; a low value keeps it to what it actually knows. Used for
@@ -1040,13 +1043,40 @@ def _clip_marked_blocks(text, limit):
     return _MARKED_BLOCK.sub(shorten, text)
 
 
+_PASSAGE_BLOCK = re.compile(
+    rf"<<<{BOOK_PASSAGE}\n(.*?)\n{BOOK_PASSAGE}>>>", re.DOTALL)
+
+
+def _shrink_passages(text):
+    """Keep only a few of the book pieces in `text`, spread evenly from the
+    first to the last, each cut short. (Every piece is its own marked block,
+    so cutting each block alone would still leave ten of them.)"""
+    count = len(_PASSAGE_BLOCK.findall(text))
+    if count <= SHRUNK_PASSAGES:
+        kept = set(range(count))
+    else:
+        last = SHRUNK_PASSAGES - 1
+        kept = {round(i * (count - 1) / last) for i in range(SHRUNK_PASSAGES)}
+    position = -1
+
+    def shorten(match):
+        nonlocal position
+        position += 1
+        if position not in kept:
+            return ""
+        body = _clip(match.group(1), SHRUNK_PASSAGE_CHARS)
+        return f"<<<{BOOK_PASSAGE}\n{body}\n{BOOK_PASSAGE}>>>"
+
+    return _PASSAGE_BLOCK.sub(shorten, text)
+
+
 def shrink_request(api_messages):
     """A smaller version of a request that Groq said was too big.
 
     The system message keeps its rules, but each block of source, page or book
-    text in it is cut short. Only the last few chat messages are kept (the
-    newest one, the question, always), each cut short, starting with a
-    student message.
+    text in it is cut short (a long list of book pieces is cut to a few). Only
+    the last few chat messages are kept (the newest one, the question,
+    always), each cut short, starting with a student message.
     """
     system = []
     chat = []
@@ -1057,7 +1087,8 @@ def shrink_request(api_messages):
             system.append({
                 "role": "system",
                 "content": _clip_marked_blocks(
-                    str(message.get("content", "")), SHRUNK_BLOCK_CHARS),
+                    _shrink_passages(str(message.get("content", ""))),
+                    SHRUNK_BLOCK_CHARS),
             })
         else:
             chat.append(message)

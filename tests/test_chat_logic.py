@@ -426,6 +426,33 @@ def test_shrink_request_cuts_sources_page_and_chat_but_keeps_the_rules():
     assert len(block) <= SHRUNK_BLOCK_CHARS + 10
 
 
+def test_shrink_request_keeps_a_few_book_pieces_spread_through_the_book():
+    from chat_logic import BOOK_PASSAGE, SHRUNK_PASSAGE_CHARS, SHRUNK_PASSAGES
+    pieces = "\n\n".join(
+        f"<<<{BOOK_PASSAGE}\n[Page {n}] piece {n} " + "word " * 600
+        + f"\n{BOOK_PASSAGE}>>>" for n in range(10))
+    system = {"role": "system",
+              "content": f"Rules.\n\nBOOK PASSAGES:\n{pieces}\n\nThe end."}
+
+    small = shrink_request([system, {"role": "user", "content": "hi"}])[0]["content"]
+
+    assert small.count(f"<<<{BOOK_PASSAGE}\n") == SHRUNK_PASSAGES
+    assert small.count(f"\n{BOOK_PASSAGE}>>>") == SHRUNK_PASSAGES
+    assert "piece 0 " in small and "piece 9 " in small
+    assert small.startswith("Rules.") and small.rstrip().endswith("The end.")
+    for body in small.split(f"<<<{BOOK_PASSAGE}\n")[1:]:
+        assert len(body.split(f"\n{BOOK_PASSAGE}>>>")[0]) <= SHRUNK_PASSAGE_CHARS + 2
+
+
+def test_shrink_request_keeps_every_piece_when_there_are_only_a_few():
+    from chat_logic import BOOK_PASSAGE
+    text = "\n\n".join(f"<<<{BOOK_PASSAGE}\nshort piece {n}\n{BOOK_PASSAGE}>>>"
+                       for n in range(3))
+    messages = [{"role": "system", "content": text},
+                {"role": "user", "content": "hi"}]
+    assert shrink_request(messages) == messages
+
+
 def test_shrink_request_leaves_a_short_request_alone():
     messages = [{"role": "system", "content": "Be kind."},
                 {"role": "user", "content": "hi"}]
