@@ -696,12 +696,12 @@ _ARITHMETIC = re.compile(
 # into signs; any other word still makes the message a normal question.
 _WORD_SIGN_TO_SYMBOL = {
     "plus": "+", "minus": "-", "times": "x", "multiplied by": "x",
-    "divided by": "/", "to the power of": "^",
+    "divided by": "/", "to the power of": "^", "mod": "%", "modulo": "%",
 }
 # Only between two numbers, so "times 5" or "what is 5 times" stay questions.
 _WORD_SIGNS = re.compile(
     r"(?<=[\d)])\s+(?:plus|minus|times|multiplied\s+by|divided\s+by"
-    r"|to\s+the\s+power\s+of)\s+(?=[\d(.\-])")
+    r"|to\s+the\s+power\s+of|modulo|mod)\s+(?=[\d(.\-])")
 # "3 squared", "2 cubed": a number straight after a number.
 _SQUARED = re.compile(r"(?<=[\d)])\s+(squared|cubed)\b")
 # "square root of 144", "sqrt 81", "the square root of (4 + 5)": the word is
@@ -712,6 +712,25 @@ _SQUARE_ROOT = re.compile(
 # number comes before it and "of" after it: "what is 25 percent" stays a
 # question about the word).
 _PERCENT_OF = re.compile(r"(?<=[\d)])\s*(?:percent|per\s+cent)\s+(?=of\b)")
+# "half of 50", "a quarter of 80", "a third of 90", "double 45", "twice 7": a
+# part or a multiple of a number that follows straight away. The word only
+# counts when a number (or a bracket) comes next, so "half of the class" and
+# "double trouble" stay normal questions.
+_FRACTION_OF = {
+    "half": "1/2", "a half": "1/2", "a third": "1/3", "a quarter": "1/4",
+    "a fifth": "1/5", "a tenth": "1/10",
+}
+_PART_OF = re.compile(
+    r"\b(half|a\s+half|a\s+third|a\s+quarter|a\s+fifth|a\s+tenth)\s+of\s+"
+    r"(?=[\d(])")
+_MULTIPLE_OF = {"double": "2", "twice": "2", "triple": "3", "treble": "3"}
+_MULTIPLE = re.compile(r"\b(double|twice|triple|treble)\s+(?=[\d(])")
+# "3 to the 4th power", "2 to the 10th power": the same sum as "3 ^ 4".
+_NTH_POWER = re.compile(
+    r"(?<=[\d)])\s+to\s+the\s+(\d+)(?:st|nd|rd|th)\s+power\b")
+# "the remainder of 17 divided by 5" is the sum "17 mod 5".
+_REMAINDER_OF = re.compile(
+    r"(?:\bthe\s+)?\bremainder\s+of\s+(\d+(?:\.\d+)?)\s+divided\s+by\s+")
 # A finished sum asked as "15 plus 27 equals?".
 _TRAILING_EQUALS = re.compile(r"\s+equals?$")
 
@@ -759,6 +778,13 @@ def is_plain_arithmetic(question):
     text = _SQUARE_ROOT.sub("\u221a", text)
     # "25 percent of 200" is the sum "25% of 200".
     text = _PERCENT_OF.sub("% ", text)
+    # "half of 50", "double 45", "3 to the 4th power", "remainder of 17 divided
+    # by 5" are sums too.
+    text = _PART_OF.sub(
+        lambda m: _FRACTION_OF[re.sub(r"\s+", " ", m.group(1))] + " x ", text)
+    text = _MULTIPLE.sub(lambda m: _MULTIPLE_OF[m.group(1)] + " x ", text)
+    text = _NTH_POWER.sub(lambda m: " ^ " + m.group(1), text)
+    text = _REMAINDER_OF.sub(lambda m: m.group(1) + " mod ", text)
     # A sum written in words ("7 times 8", "12 plus 5") is the same sum.
     text = _WORD_SIGNS.sub(lambda m: " " + _WORD_SIGN_TO_SYMBOL[
         re.sub(r"\s+", " ", m.group(0).strip())] + " ", text)
