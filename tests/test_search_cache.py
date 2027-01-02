@@ -255,3 +255,51 @@ def test_these_worded_sums_are_not_searched(message):
     tavily = fake_tavily()
     assert search_approved_websites(tavily, message) == []
     tavily.search.assert_not_called()
+
+
+@pytest.mark.parametrize("message", [
+    "what is two plus two", "one plus one", "what is five times six",
+    "twenty five times four", "what is twenty-five plus a hundred",
+    "one hundred divided by four", "what is nine squared",
+    "what is half of fifty", "what is the square root of sixteen",
+    "what is ten thousand times two", "what is 7 times eight",
+])
+def test_sums_written_with_number_words_are_sums(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "add 5 and 6", "what is add 5 to 6", "subtract 3 from 10",
+    "multiply 6 by 7", "divide 20 by 4", "find 12 plus 30",
+    "what is the sum of 12 and 30", "the sum of 1,200 and 30.5",
+    "find the product of 6 and 7", "what is the quotient of 20 and 4",
+    "the difference between 10 and 4", "what is the square of 9",
+    "what is the cube of 3",
+])
+def test_sums_given_as_an_order_or_a_noun_are_sums(message):
+    assert is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is one", "who is number one", "three little pigs",
+    "two and a half men", "what is five", "one plus",
+    "what is one of them plus two", "add salt to the soup", "add 5",
+    "add 5 apples and 6 pears", "the sum of all angles in a triangle",
+    "the sum of 5", "subtract", "multiply 6 by", "divide the cake by 4",
+    "divide 20 by the number of kids", "what is the square of a number",
+    "the square of the hypotenuse", "the difference between cats and dogs",
+    "what is the difference between 10 and 4 in maths",
+    "the product of photosynthesis", "what is twenty",
+])
+def test_number_words_and_sum_words_in_real_questions_are_not_sums(message):
+    assert not is_plain_arithmetic(message)
+
+
+@pytest.mark.parametrize("message", [
+    "what is two plus two", "add 5 and 6", "what is the sum of 12 and 30",
+])
+def test_these_sums_in_words_are_not_searched(message):
+    tavily = fake_tavily()
+    assert search_approved_websites(tavily, message) == []
+    assert search_approved_with_images(tavily, message) == ([], [])
+    tavily.search.assert_not_called()
