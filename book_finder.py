@@ -655,6 +655,34 @@ _NOT_A_TITLE = re.compile(
     re.IGNORECASE)
 
 
+# Words a student adds AFTER the title: "... The Hobbit for my homework",
+# "... Holes, chapter by chapter", "... Wonder in simple words". They are not
+# part of the title, and left in they stop the book from being found.
+_TITLE_TAIL = re.compile(
+    r"^(?P<title>.+?)\s*,?\s+(?:"
+    r"for\s+(?:(?:my|our|the|a|an)\s+)?(?:\w+\s+){0,2}?"
+    r"(?:homework|class|school|test|exam|essay|report|project|assignment|quiz"
+    r"|reading|lesson|teacher|club|presentation|course)"
+    r"|(?:chapter|page|step|line|paragraph)\s+by\s+(?:chapter|page|step|line"
+    r"|paragraph)"
+    r"|in\s+(?:more\s+)?(?:detail|depth|short|brief|a\s+nutshell|one\s+sentence"
+    r"|simple\s+(?:words|terms|language)|plain\s+(?:english|words|language)"
+    r"|\d+\s+sentences)"
+    r"|(?:more\s+)?(?:briefly|simply|thoroughly|carefully|deeply|closely)"
+    r")$",
+    re.IGNORECASE)
+
+
+def _without_request_tail(title):
+    """'The Hobbit for my homework' -> 'The Hobbit' (up to three tails)."""
+    for _ in range(3):
+        match = _TITLE_TAIL.match(title)
+        if not match:
+            break
+        title = match.group("title").strip(" ,")
+    return title
+
+
 def find_book_request(text):
     """The book title if the message clearly asks MY AI to find and analyze a
     book by name (like "Analyze the book Frankenstein"); otherwise None.
@@ -664,6 +692,9 @@ def find_book_request(text):
     if not match:
         return None
     title = match.group("title").strip(" \"'“”")
+    if _NOT_A_TITLE.match(" ".join(title.split()).rstrip(".!?,")):
+        return None        # "analyze the book more deeply" has no title
+    title = _without_request_tail(title).strip(" \"'“”")
     words = title.split()
     if not title or len(words) > 12:
         return None
